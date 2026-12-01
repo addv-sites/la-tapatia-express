@@ -141,6 +141,14 @@
                 </div>
               </div>
               <p id="address-feedback" class="font-label-sm text-[11px] text-on-surface-variant" aria-live="polite"></p>
+              <div id="address-empty-help" class="hidden flex-col items-center gap-2 text-center bg-surface-container-low rounded-xl p-3">
+                <svg class="w-6 h-6 text-on-surface-variant" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-location"/></svg>
+                <p class="font-body-sm text-body-sm text-on-surface">No encontramos esa calle. Toca el mapa donde está tu casa,</p>
+                <button type="button" id="btn-geo-fallback" class="min-h-[44px] w-full rounded-lg bg-primary text-on-primary font-label-md text-label-md font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                  <svg class="w-4 h-4" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-navigation"/></svg>
+                  o usar mi ubicación actual
+                </button>
+              </div>
             </div>
 
             <div class="grid grid-cols-[1.6fr_1fr] gap-2">
@@ -294,6 +302,7 @@
 <script src="../src/js/auth.js"></script>
 <script src="../src/js/inline-signin.js"></script>
 <script src="../src/js/toast.js"></script>
+<script src="../src/js/html-escape.js"></script>
 <script src="../src/js/api.js"></script>
 <script src="../src/js/pwa-install.js"></script>
 <script src="../src/js/menu-page.js"></script>

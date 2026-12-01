@@ -389,13 +389,31 @@
     }
   }
 
+  /**
+   * Fila de sugerencia enriquecida con colonia (subtítulo) y precisión
+   * ("Precisión de calle" vs "Zona aproximada") usando solo lo que geo.search
+   * ya regresa (r.colonia, r.precise) — sin inventar un dato de cobertura
+   * que no se puede calcular barato por cada sugerencia mientras se escribe.
+   */
+  function renderPredictionRow(r, i) {
+    const label = window.LTA_ESCAPE.html(r.label);
+    const colonia = r.colonia ? window.LTA_ESCAPE.html(r.colonia) : '';
+    const tag = r.precise
+      ? '<span class="shrink-0 font-label-sm text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-tertiary-container/20 text-tertiary">Precisión de calle</span>'
+      : '<span class="shrink-0 font-label-sm text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-secondary-container/30 text-secondary">Zona aproximada</span>';
+    return '<button type="button" data-i="' + i + '" class="w-full text-left px-3 py-2.5 flex items-center gap-2.5 border-t border-surface-container-high first:border-t-0 hover:bg-surface-container-low">' +
+      '<svg class="w-4 h-4 shrink-0 text-primary" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-pin"/></svg>' +
+      '<span class="min-w-0 flex-1"><span class="block font-body-sm text-body-sm text-on-surface truncate">' + label + '</span>' +
+      (colonia ? '<span class="block font-label-sm text-[11px] text-on-surface-variant">' + colonia + '</span>' : '') + '</span>' +
+      tag +
+      '</button>';
+  }
+
   const runAddressSearch = debounce_(async (query) => {
     const box = document.getElementById('address-predictions');
     const results = await runAddressSearchNow(query);
     if (!results.length) { box.classList.add('hidden'); return; }
-    box.innerHTML = results.map((r, i) =>
-      '<button type="button" data-i="' + i + '" class="w-full text-left px-3 py-2.5 font-body-sm text-body-sm text-on-surface border-t border-surface-container-high first:border-t-0 hover:bg-surface-container-low">' + r.label + '</button>'
-    ).join('');
+    box.innerHTML = results.map(renderPredictionRow).join('');
     box.classList.remove('hidden');
     Array.from(box.children).forEach((btn, i) => btn.addEventListener('click', () => pickAddressResult(results[i])));
   }, 500);
@@ -406,6 +424,7 @@
     if (r.cp) document.getElementById('field-cp').value = r.cp;
     addressColonia = r.colonia || '';
     revealMap();
+    toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
     moveMarkerTo(r.lat, r.lng, r.precise ? 17 : 15);
     setAddressState(r.precise ? 'ok' : 'approx');
     if (r.cp) refreshColoniaOptionsForCp(r.cp);
@@ -588,6 +607,7 @@
       const calle = document.getElementById('field-calle').value.trim();
       const numero = document.getElementById('field-numero').value.trim();
       document.getElementById('address-predictions').classList.add('hidden');
+      toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
       revealMap();
       setAddressState('approx', 'Buscando tu dirección…');
 
@@ -615,9 +635,34 @@
       }
       moveMarkerTo(MORELIA_CENTER[0], MORELIA_CENTER[1], 13);
       setAddressState('approx', 'No encontramos tu dirección — arrastra el pin hasta tu casa.');
+      toggleVisible(document.getElementById('address-empty-help'), true, 'flex');
+    }
+
+    /** Salida directa cuando buscarDireccion() no encontró nada — evita que el cliente se quede solo con "arrastra el pin" como única pista. */
+    function usarMiUbicacionFallback() {
+      const btn = document.getElementById('btn-geo-fallback');
+      if (!('geolocation' in navigator)) {
+        window.LTA_TOAST.show('Tu navegador no ofrece ubicación — ajusta el pin a mano.', 'error');
+        return;
+      }
+      btn.disabled = true;
+      setAddressState('approx', 'Obteniendo tu ubicación…');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          moveMarkerTo(pos.coords.latitude, pos.coords.longitude, 17);
+          toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
+          onAddressPinDragEnd().finally(() => { btn.disabled = false; });
+        },
+        () => {
+          btn.disabled = false;
+          setAddressState('approx', 'No pudimos acceder a tu ubicación — toca el mapa donde está tu casa.');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
     }
 
     document.getElementById('btn-buscar-direccion').addEventListener('click', buscarDireccion);
+    document.getElementById('btn-geo-fallback').addEventListener('click', usarMiUbicacionFallback);
     document.getElementById('btn-confirmar-direccion').addEventListener('click', () => {
       const lat = document.getElementById('field-address-lat').value;
       const lng = document.getElementById('field-address-lng').value;
