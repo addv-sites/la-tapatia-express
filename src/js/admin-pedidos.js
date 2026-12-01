@@ -127,7 +127,7 @@
     });
     const msg = 'Pedido ' + orderId + ' listo para entregar. Tu acceso: ' + url;
     wrap.querySelector('.wa-link').href = deliveryWhatsapp
-      ? 'https://wa.me/' + deliveryWhatsapp.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg)
+      ? 'https://wa.me/' + String(deliveryWhatsapp).replace(/\D/g, '') + '?text=' + encodeURIComponent(msg)
       : 'https://wa.me/?text=' + encodeURIComponent(msg);
   }
 
