@@ -164,11 +164,13 @@ function requireAnyRole_(idToken, roles) {
   throw lastErr || new Error('No autorizado');
 }
 
-function checkRateLimit_(sessionId) {
+function checkRateLimit_(sessionId, opts) {
+  const o = opts || {};
   const cache = CacheService.getScriptCache();
-  const key = 'rl_' + sessionId;
+  const key = (o.prefix || 'rl_') + sessionId;
+  const limit = o.limit || RATE_LIMIT_PER_MINUTE;
   const count = Number(cache.get(key) || 0);
-  if (count >= RATE_LIMIT_PER_MINUTE) throw new Error('Demasiadas solicitudes, intenta más tarde');
+  if (count >= limit) throw new Error('Demasiadas solicitudes, intenta más tarde');
   cache.put(key, String(count + 1), 60);
 }
 
@@ -264,7 +266,8 @@ function reverseGeocode_(lat, lng) {
   return out;
 }
 
-function action_geoReverseGeocode_(payload) {
+function action_geoReverseGeocode_(payload, sessionId) {
+  checkRateLimit_(sessionId, { prefix: 'rl_geo_', limit: 20 });
   const lat = Number(payload.lat);
   const lng = Number(payload.lng);
   if (!lat || !lng) throw new Error('Faltan coordenadas');
@@ -282,7 +285,7 @@ function action_geoReverseGeocode_(payload) {
  */
 function geocodeSearchMulti_(query) {
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'geosearch_' + query;
+  const cacheKey = 'geosearch_' + query.slice(0, 200); // CacheService revienta con keys de más de 250 caracteres
   const cached = cache.get(cacheKey);
   if (cached) return JSON.parse(cached);
 
@@ -308,9 +311,11 @@ function geocodeSearchMulti_(query) {
   return out;
 }
 
-function action_geoSearch_(payload) {
+function action_geoSearch_(payload, sessionId) {
+  checkRateLimit_(sessionId, { prefix: 'rl_geo_', limit: 20 });
   const q = String(payload.q || '').trim();
   if (q.length < 4) throw new Error('Escribe al menos 4 caracteres para buscar');
+  if (q.length > 200) throw new Error('Búsqueda demasiado larga');
   return { results: geocodeSearchMulti_(q) };
 }
 
@@ -433,6 +438,38 @@ function action_deliveryQuote_(payload) {
   return { available: true, cost: tariff.cost, km: tariff.km, distance_km: Math.round(km * 10) / 10 };
 }
 
+/** Columna por nombre, 1-based para getRange — error claro en vez de que getRange reviente si falta en la hoja real. */
+function requireCol_(headers, name) {
+  const col = headers.indexOf(name);
+  if (col < 0) throw new Error('Falta la columna "' + name + '" en la hoja — revisa el esquema.');
+  return col + 1;
+}
+
+/** Evita inyección de fórmulas en Sheets: si el valor empezaría como fórmula (=, +, -, @), se guarda como texto literal. */
+function sanitizeSheetText_(value) {
+  const str = String(value == null ? '' : value);
+  return /^[=+\-@]/.test(str) ? "'" + str : str;
+}
+
+/** Resuelve precio y nombre reales desde CATALOGO — nunca se confía en lo que mande el navegador. */
+function resolveOrderItems_(items) {
+  const byId = {};
+  readSheetAsObjects_('CATALOGO').forEach((p) => { byId[p.product_id] = p; });
+  return (items || []).map((it) => {
+    const product = byId[it.product_id];
+    if (!product || !product.active) throw new Error('Uno de los productos del carrito ya no está disponible.');
+    const quantity = Math.floor(Number(it.quantity));
+    if (!quantity || quantity < 1) throw new Error('Cantidad inválida en el carrito.');
+    return {
+      product_id: product.product_id,
+      name: product.name,
+      price: Number(product.price),
+      quantity: quantity,
+      salsa: it.salsa || ''
+    };
+  });
+}
+
 function action_orderCreate_(payload, sessionId, idToken) {
   checkRateLimit_(sessionId);
   if (payload.clientLoadedAt && (Date.now() - Number(payload.clientLoadedAt)) < MIN_SUBMIT_MS) {
@@ -491,21 +528,22 @@ function action_orderCreate_(payload, sessionId, idToken) {
     }
   }
 
-  const subtotal = (payload.items || []).reduce((sum, it) => sum + Number(it.price) * Number(it.quantity), 0);
+  const resolvedItems = resolveOrderItems_(payload.items);
+  const subtotal = resolvedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
 
   const order = {
     order_id: folio,
     created_at: Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
-    customer_name: payload.customer_name || '',
-    customer_phone: payload.customer_phone || '',
+    customer_name: sanitizeSheetText_(payload.customer_name),
+    customer_phone: sanitizeSheetText_(payload.customer_phone),
     customer_email: customerEmail,
-    items: JSON.stringify(payload.items || []),
+    items: JSON.stringify(resolvedItems),
     subtotal: subtotal,
     delivery_fee: deliveryFee,
     total: subtotal + deliveryFee,
-    notes: payload.notes || '',
+    notes: sanitizeSheetText_(payload.notes),
     order_type: payload.order_type || 'pickup',
-    delivery_address: payload.delivery_address || '',
+    delivery_address: sanitizeSheetText_(payload.delivery_address),
     delivery_zone: deliveryZone,
     delivery_lat: deliveryLat,
     delivery_lng: deliveryLng,
@@ -559,33 +597,32 @@ function tryRedeemFreeDelivery_(email) {
  * y le avisa por correo (la campana lo recoge sola comparando el conteo de
  * créditos en cada poll de client.getProfile).
  */
+/** Único call site: action_orderUpdateStatus_, ya dentro de su propio withLock_ — no abre uno propio (ver nota de nested lock). */
 function awardPromoProgress_(email) {
   const config = action_configRead_().config;
   if (!config.promo_enabled) return;
   const threshold = Number(config.promo_orders_threshold || 0);
   if (!threshold) return;
-  withLock_(() => {
-    const sh = sheet_('CLIENTES');
-    const values = sh.getDataRange().getValues();
-    const headers = values[0];
-    const emailCol = headers.indexOf('email');
-    const consecCol = headers.indexOf('promo_consecutive_orders');
-    const creditsCol = headers.indexOf('promo_free_delivery_credits');
-    const nameCol = headers.indexOf('name');
-    if (consecCol < 0 || creditsCol < 0) return;
-    for (let i = 1; i < values.length; i++) {
-      if (String(values[i][emailCol]).toLowerCase() === email) {
-        const consec = Number(values[i][consecCol] || 0) + 1;
-        sh.getRange(i + 1, consecCol + 1).setValue(consec);
-        if (consec % threshold === 0) {
-          const credits = Number(values[i][creditsCol] || 0) + 1;
-          sh.getRange(i + 1, creditsCol + 1).setValue(credits);
-          notifyPromoEarned_(values[i][nameCol], email);
-        }
-        return;
+  const sh = sheet_('CLIENTES');
+  const values = sh.getDataRange().getValues();
+  const headers = values[0];
+  const emailCol = headers.indexOf('email');
+  const consecCol = headers.indexOf('promo_consecutive_orders');
+  const creditsCol = headers.indexOf('promo_free_delivery_credits');
+  const nameCol = headers.indexOf('name');
+  if (consecCol < 0 || creditsCol < 0) return;
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][emailCol]).toLowerCase() === email) {
+      const consec = Number(values[i][consecCol] || 0) + 1;
+      sh.getRange(i + 1, consecCol + 1).setValue(consec);
+      if (consec % threshold === 0) {
+        const credits = Number(values[i][creditsCol] || 0) + 1;
+        sh.getRange(i + 1, creditsCol + 1).setValue(credits);
+        notifyPromoEarned_(values[i][nameCol], email);
       }
+      return;
     }
-  });
+  }
 }
 
 function notifyPromoEarned_(name, email) {
@@ -657,22 +694,39 @@ function requireDeliveryToken_(orderId, token) {
   return found;
 }
 
-/** Autoriza order.updateStatus: por link de reparto, o por STAFF/DRIVERS logueado (como hoy). */
+/** STAFF puede operar cualquier pedido; usado para eximir a STAFF de la validación de dueño del pedido. */
+function isStaff_(email) {
+  return readSheetAsObjects_('STAFF').some((r) => String(r.email).toLowerCase() === email && r.active);
+}
+
+/** Un repartidor logueado (no STAFF) solo puede operar el pedido que tiene asignado. */
+function assertDriverOwnsOrder_(email, orderId) {
+  const found = findOrderRow_(orderId);
+  if (!found) throw new Error('Pedido no encontrado');
+  const driverId = String(found.row[found.headers.indexOf('driver_id')] || '').toLowerCase();
+  if (driverId !== email) throw new Error('No autorizado: este pedido no está asignado a tu cuenta');
+}
+
+/** Autoriza order.updateStatus: por link de reparto, por STAFF (cualquier pedido), o por el repartidor asignado a ESE pedido. */
 function resolveDeliveryActor_(payload, idToken) {
   if (payload.token) {
     requireDeliveryToken_(payload.order_id, payload.token);
     return { email: 'link:' + payload.order_id };
   }
-  return requireAnyRole_(idToken, ['STAFF', 'DRIVERS']);
+  const user = requireAnyRole_(idToken, ['STAFF', 'DRIVERS']);
+  if (!isStaff_(user.email)) assertDriverOwnsOrder_(user.email, payload.order_id);
+  return user;
 }
 
-/** Autoriza driver.pingLocation / incident.report: por link de reparto, o por repartidor logueado (como hoy). */
+/** Autoriza driver.pingLocation / incident.report: por link de reparto, o por el repartidor asignado a ESE pedido. */
 function resolveDriverActor_(payload, idToken) {
   if (payload.token) {
     requireDeliveryToken_(payload.order_id, payload.token);
     return { email: 'link:' + payload.order_id };
   }
-  return requireRole_(idToken, 'DRIVERS');
+  const user = requireRole_(idToken, 'DRIVERS');
+  assertDriverOwnsOrder_(user.email, payload.order_id);
+  return user;
 }
 
 /** Genera (o regresa) el link de acceso sin login para un pedido — botón "Generar link de reparto" del Kanban. */
@@ -682,8 +736,8 @@ function action_orderGenerateDeliveryLink_(payload, user) {
     if (!found) throw new Error('Pedido no encontrado');
     const token = Utilities.getUuid().replace(/-/g, '');
     const sh = sheet_('PEDIDOS');
-    sh.getRange(found.rowIndex, found.headers.indexOf('delivery_token') + 1).setValue(token);
-    sh.getRange(found.rowIndex, found.headers.indexOf('delivery_token_status') + 1).setValue('active');
+    sh.getRange(found.rowIndex, requireCol_(found.headers, 'delivery_token')).setValue(token);
+    sh.getRange(found.rowIndex, requireCol_(found.headers, 'delivery_token_status')).setValue('active');
     logAudit_(user.email, 'order.generateDeliveryLink', 'PEDIDOS', payload.order_id, null, { delivery_token_status: 'active' });
     return { ok: true, token: token };
   });
@@ -787,7 +841,7 @@ function action_driverToggleActive_(payload, user) {
     const values = sh.getDataRange().getValues();
     const headers = values[0];
     const emailCol = headers.indexOf('email');
-    const activeCol = headers.indexOf('active') + 1;
+    const activeCol = requireCol_(headers, 'active');
     const targetEmail = String(payload.email || '').trim().toLowerCase();
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][emailCol]).toLowerCase() === targetEmail) {
@@ -846,15 +900,21 @@ function action_orderListMine_(user) {
 }
 
 function action_orderTrackingRead_(payload) {
+  checkRateLimit_('track_' + payload.order_id);
   const found = findOrderRow_(payload.order_id);
   if (!found) throw new Error('Pedido no encontrado');
-  const phoneCol = found.headers.indexOf('customer_phone');
-  if (String(found.row[phoneCol]) !== String(payload.customer_phone)) {
+  const get = (key) => found.row[found.headers.indexOf(key)];
+  if (!payload.customer_phone || String(get('customer_phone')) !== String(payload.customer_phone)) {
     throw new Error('No autorizado');
   }
-  const obj = {};
-  found.headers.forEach((h, i) => { obj[h] = found.row[i]; });
-  return { order: obj };
+  return {
+    order: {
+      order_id: get('order_id'),
+      status: get('status'),
+      total: get('total'),
+      items: get('items')
+    }
+  };
 }
 
 function action_catalogUpdatePrice_(payload, user) {
@@ -908,7 +968,7 @@ function action_catalogApprovePrice_(payload, user) {
     const values = sh.getDataRange().getValues();
     const headers = values[0];
     const idCol = headers.indexOf('product_id');
-    const col = headers.indexOf('requiresValidation') + 1;
+    const col = requireCol_(headers, 'requiresValidation');
     for (let i = 1; i < values.length; i++) {
       if (values[i][idCol] === payload.product_id) {
         sh.getRange(i + 1, col).setValue(false);
@@ -926,7 +986,7 @@ function action_catalogToggleAvailability_(payload, user) {
     const values = sh.getDataRange().getValues();
     const headers = values[0];
     const idCol = headers.indexOf('product_id');
-    const col = headers.indexOf('active') + 1;
+    const col = requireCol_(headers, 'active');
     for (let i = 1; i < values.length; i++) {
       if (values[i][idCol] === payload.product_id) {
         sh.getRange(i + 1, col).setValue(payload.active);
@@ -948,7 +1008,7 @@ function action_catalogToggleFeatured_(payload, user) {
     const values = sh.getDataRange().getValues();
     const headers = values[0];
     const idCol = headers.indexOf('product_id');
-    const col = headers.indexOf('featured') + 1;
+    const col = requireCol_(headers, 'featured');
     const currentCount = values.slice(1).filter((row) => row[col - 1] === true).length;
     let rowIndex = -1;
     let wasFeatured = false;
@@ -1125,7 +1185,10 @@ function action_clientUpsertProfile_(payload, user) {
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][emailCol]).toLowerCase() === user.email) {
         headers.forEach((h, colIdx) => {
-          if (h === 'name' || h === 'phone' || h === 'address' || h === 'address_reference' || h === 'address_lat' || h === 'address_lng') {
+          if (h === 'name' || h === 'phone' || h === 'address' || h === 'address_reference') {
+            if (payload[h] !== undefined) sh.getRange(i + 1, colIdx + 1).setValue(sanitizeSheetText_(payload[h]));
+          }
+          if (h === 'address_lat' || h === 'address_lng') {
             if (payload[h] !== undefined) sh.getRange(i + 1, colIdx + 1).setValue(payload[h]);
           }
           if (h === 'updated_at') sh.getRange(i + 1, colIdx + 1).setValue(now);
@@ -1135,10 +1198,10 @@ function action_clientUpsertProfile_(payload, user) {
     }
     appendRow_('CLIENTES', {
       email: user.email,
-      name: payload.name || user.name,
-      phone: payload.phone || '',
-      address: payload.address || '',
-      address_reference: payload.address_reference || '',
+      name: sanitizeSheetText_(payload.name || user.name),
+      phone: sanitizeSheetText_(payload.phone),
+      address: sanitizeSheetText_(payload.address),
+      address_reference: sanitizeSheetText_(payload.address_reference),
       address_lat: payload.address_lat || '',
       address_lng: payload.address_lng || '',
       marketing_opt_in: false,
@@ -1159,7 +1222,7 @@ function action_clientOptInMarketing_(payload, user) {
     const values = sh.getDataRange().getValues();
     const headers = values[0];
     const emailCol = headers.indexOf('email');
-    const optCol = headers.indexOf('marketing_opt_in') + 1;
+    const optCol = requireCol_(headers, 'marketing_opt_in');
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][emailCol]).toLowerCase() === user.email) {
         sh.getRange(i + 1, optCol).setValue(!!payload.optIn);
@@ -1187,8 +1250,8 @@ function action_clientAcceptTerms_(payload, user) {
     const emailCol = headers.indexOf('email');
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][emailCol]).toLowerCase() === user.email) {
-        sh.getRange(i + 1, headers.indexOf('accepted_terms_version') + 1).setValue(version);
-        sh.getRange(i + 1, headers.indexOf('accepted_terms_at') + 1).setValue(now);
+        sh.getRange(i + 1, requireCol_(headers, 'accepted_terms_version')).setValue(version);
+        sh.getRange(i + 1, requireCol_(headers, 'accepted_terms_at')).setValue(now);
         return { ok: true };
       }
     }
@@ -1356,8 +1419,8 @@ function route_(action, payload, idToken, sessionId) {
     case 'config.read': return action_configRead_();
     case 'order.create': return action_orderCreate_(payload, sessionId, idToken);
     case 'order.trackingRead': return action_orderTrackingRead_(payload);
-    case 'geo.reverseGeocode': return action_geoReverseGeocode_(payload);
-    case 'geo.search': return action_geoSearch_(payload);
+    case 'geo.reverseGeocode': return action_geoReverseGeocode_(payload, sessionId);
+    case 'geo.search': return action_geoSearch_(payload, sessionId);
     case 'delivery.quote': return action_deliveryQuote_(payload);
     case 'order.listMine': return action_orderListMine_(requireRole_(idToken, 'ANY'));
     case 'client.getProfile': return action_clientGetProfile_(requireRole_(idToken, 'ANY'));

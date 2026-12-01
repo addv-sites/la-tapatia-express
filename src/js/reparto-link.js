@@ -4,6 +4,7 @@
   let token = null;
   let watchId = null;
   let lastPingAt = 0;
+  let mapInstance = null;
   const PING_MIN_INTERVAL_MS = 20000;
 
   function parseItems(order) {
@@ -24,10 +25,14 @@
       return;
     }
     el.classList.remove('hidden');
+    if (mapInstance) {
+      mapInstance.remove();
+      mapInstance = null;
+    }
     el.innerHTML = '';
-    const map = L.map(el, { zoomControl: false, attributionControl: false }).setView([order.delivery_lat, order.delivery_lng], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
-    L.marker([order.delivery_lat, order.delivery_lng]).addTo(map);
+    mapInstance = L.map(el, { zoomControl: false, attributionControl: false }).setView([order.delivery_lat, order.delivery_lng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(mapInstance);
+    L.marker([order.delivery_lat, order.delivery_lng]).addTo(mapInstance);
   }
 
   function showExpired() {
@@ -120,12 +125,14 @@
   }
 
   async function loadOrder() {
+    let data;
     try {
-      const data = await window.LTA_API.callAction('delivery.getByToken', { order_id: orderId, token: token }, null);
-      renderOrder(data);
+      data = await window.LTA_API.callAction('delivery.getByToken', { order_id: orderId, token: token }, null);
     } catch (err) {
       showExpired();
+      return;
     }
+    renderOrder(data);
   }
 
   async function startRoute() {

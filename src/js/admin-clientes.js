@@ -36,10 +36,10 @@
       return;
     }
     el.innerHTML = filteredClients.map((c) => (
-      '<button type="button" data-email="' + c.email + '" class="client-row w-full flex items-center gap-2.5 px-3.5 py-2.5 border-b border-surface-container-high last:border-b-0 text-left ' +
+      '<button type="button" data-email="' + window.LTA_ESCAPE.html(c.email) + '" class="client-row w-full flex items-center gap-2.5 px-3.5 py-2.5 border-b border-surface-container-high last:border-b-0 text-left ' +
       (c.email === activeEmail ? 'bg-primary-fixed' : 'hover:bg-surface-container-low') + '">' +
-      '<span class="w-7 h-7 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-[10px] font-bold text-on-surface-variant shrink-0">' + initials(c.name) + '</span>' +
-      '<span class="min-w-0 flex-1"><span class="block font-label-sm text-label-sm font-bold text-on-surface truncate">' + (c.name || c.email) + '</span>' +
+      '<span class="w-7 h-7 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-[10px] font-bold text-on-surface-variant shrink-0">' + window.LTA_ESCAPE.html(initials(c.name)) + '</span>' +
+      '<span class="min-w-0 flex-1"><span class="block font-label-sm text-label-sm font-bold text-on-surface truncate">' + window.LTA_ESCAPE.html(c.name || c.email) + '</span>' +
       '<span class="block font-label-sm text-[10px] text-on-surface-variant">' + c.orders + ' pedidos · ' + money(c.spend) + '</span></span>' +
       (Number(c.promo_free_delivery_credits || 0) > 0
         ? '<span class="shrink-0 font-label-sm text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant whitespace-nowrap">Envío gratis</span>'
@@ -60,9 +60,9 @@
     detail.className = 'bg-surface-container-lowest border border-outline-variant rounded-2xl p-5';
     detail.innerHTML =
       '<div class="flex items-center gap-3 mb-5">' +
-      '  <span class="w-12 h-12 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-headline-sm text-headline-sm shrink-0">' + initials(client.name) + '</span>' +
-      '  <div class="min-w-0"><h2 class="font-headline-sm text-headline-sm text-on-surface truncate">' + (client.name || 'Sin nombre') + '</h2>' +
-      '  <p class="font-body-sm text-body-sm text-on-surface-variant truncate">' + client.email + ' · ' + (client.phone || 'sin teléfono') + '</p></div>' +
+      '  <span class="w-12 h-12 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-headline-sm text-headline-sm shrink-0">' + window.LTA_ESCAPE.html(initials(client.name)) + '</span>' +
+      '  <div class="min-w-0"><h2 class="font-headline-sm text-headline-sm text-on-surface truncate">' + window.LTA_ESCAPE.html(client.name || 'Sin nombre') + '</h2>' +
+      '  <p class="font-body-sm text-body-sm text-on-surface-variant truncate">' + window.LTA_ESCAPE.html(client.email) + ' · ' + window.LTA_ESCAPE.html(client.phone || 'sin teléfono') + '</p></div>' +
       '</div>' +
       '<div class="grid grid-cols-3 gap-2.5 mb-5">' +
       '  <div class="bg-surface-container-low rounded-xl p-3"><p class="font-headline-sm text-headline-sm text-on-surface">' + client.orders + '</p><p class="font-label-sm text-[10px] uppercase tracking-wide text-on-surface-variant">Pedidos</p></div>' +
@@ -70,8 +70,8 @@
       '  <div class="bg-surface-container-low rounded-xl p-3"><p class="font-headline-sm text-headline-sm text-on-surface">' + (client.last_order_at ? client.last_order_at.split(' ')[0] : '—') + '</p><p class="font-label-sm text-[10px] uppercase tracking-wide text-on-surface-variant">Última visita</p></div>' +
       '</div>' +
       '<div class="mb-4"><h3 class="font-label-sm text-[10.5px] uppercase tracking-wide text-on-surface-variant mb-1">Dirección guardada</h3>' +
-      '  <p class="font-body-md text-body-md text-on-surface">' + (client.address || 'Sin dirección guardada') + '</p>' +
-      (client.address_reference ? '  <p class="font-body-sm text-body-sm text-on-surface-variant">' + client.address_reference + '</p>' : '') +
+      '  <p class="font-body-md text-body-md text-on-surface">' + window.LTA_ESCAPE.html(client.address || 'Sin dirección guardada') + '</p>' +
+      (client.address_reference ? '  <p class="font-body-sm text-body-sm text-on-surface-variant">' + window.LTA_ESCAPE.html(client.address_reference) + '</p>' : '') +
       '</div>' +
       '<div class="mb-4"><h3 class="font-label-sm text-[10.5px] uppercase tracking-wide text-on-surface-variant mb-1">Marketing</h3>' +
       '  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold ' +

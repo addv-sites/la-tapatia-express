@@ -3,6 +3,8 @@
   let currentOrder = null;
   let watchId = null;
   let lastPingAt = 0;
+  let mapInstance = null;
+  let pollTimer = null;
   let lastSeenOrderId = undefined; // undefined = aún no cargó nada; distinto de null/"" (sin pedido)
   let vibrating = false;
   const PING_MIN_INTERVAL_MS = 20000;
@@ -102,10 +104,14 @@
       return;
     }
     el.classList.remove('hidden');
+    if (mapInstance) {
+      mapInstance.remove();
+      mapInstance = null;
+    }
     el.innerHTML = '';
-    const map = L.map(el, { zoomControl: false, attributionControl: false }).setView([order.delivery_lat, order.delivery_lng], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
-    L.marker([order.delivery_lat, order.delivery_lng]).addTo(map);
+    mapInstance = L.map(el, { zoomControl: false, attributionControl: false }).setView([order.delivery_lat, order.delivery_lng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(mapInstance);
+    L.marker([order.delivery_lat, order.delivery_lng]).addTo(mapInstance);
   }
 
   function renderOrder(order) {
@@ -192,6 +198,20 @@
     await loadActiveOrder();
   }
 
+  function pollLoadActiveOrder() {
+    loadActiveOrder().catch((err) => {
+      window.LTA_TOAST.show('No se pudo actualizar tu pedido: ' + err.message, 'error');
+      if (/no autorizado/i.test(err.message)) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        stopGpsTracking();
+        document.getElementById('app-content').classList.add('hidden');
+        document.getElementById('auth-gate').classList.remove('hidden');
+        window.LTA_AUTH_GATE.showUnauthorized(document.getElementById('auth-gate'), err.message);
+      }
+    });
+  }
+
   function openModal(id) { document.getElementById(id).classList.remove('hidden'); document.getElementById(id).classList.add('flex'); }
   function closeModal(id) { document.getElementById(id).classList.add('hidden'); document.getElementById(id).classList.remove('flex'); }
 
@@ -248,7 +268,7 @@
           await loadActiveOrder();
           document.getElementById('loading-skeleton').classList.add('hidden');
           document.getElementById('loading-skeleton').classList.remove('flex');
-          setInterval(loadActiveOrder, 20000);
+          pollTimer = setInterval(pollLoadActiveOrder, 20000);
         } catch (err) {
           document.getElementById('loading-skeleton').classList.add('hidden');
           document.getElementById('loading-skeleton').classList.remove('flex');
@@ -260,5 +280,5 @@
     });
   });
 
-  window.addEventListener('beforeunload', () => { stopGpsTracking(); stopVibration(); });
+  window.addEventListener('beforeunload', () => { stopGpsTracking(); stopVibration(); if (pollTimer) clearInterval(pollTimer); });
 })();

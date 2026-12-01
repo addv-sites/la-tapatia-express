@@ -37,7 +37,7 @@
       '<div class="flex items-center justify-between p-3 bg-surface-container-low rounded-lg">' +
       '  <div class="flex items-center gap-2">' +
       '    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-[12px] font-bold flex items-center justify-center">' + (i + 1) + '</span>' +
-      '    <span class="font-label-md text-label-md">' + c.name + '</span>' +
+      '    <span class="font-label-md text-label-md">' + window.LTA_ESCAPE.html(c.name) + '</span>' +
       '  </div>' +
       '  <span class="font-body-sm text-body-sm text-on-surface-variant">' + c.orders + ' ped.</span>' +
       '  <span class="font-price-md text-price-md text-primary">' + fmt(c.spend) + '</span>' +

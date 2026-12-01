@@ -25,7 +25,7 @@
       '  <span class="font-headline-sm text-headline-sm text-primary">' + order.order_id + '</span>' +
       '  <span class="font-label-sm text-label-sm text-on-surface-variant">' + (order.order_type === 'delivery' ? 'A domicilio' : 'Para llevar') + '</span>' +
       '</div>' +
-      '<p class="font-label-md text-label-md font-bold text-on-surface">' + order.customer_name + '</p>' +
+      '<p class="font-label-md text-label-md font-bold text-on-surface">' + window.LTA_ESCAPE.html(order.customer_name) + '</p>' +
       '<p class="font-body-sm text-body-sm text-on-surface-variant">' + summary + '</p>' +
       '<div class="flex items-center justify-between pt-1">' +
       '  <span class="font-price-md text-price-md text-on-surface font-bold">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>' +
@@ -190,6 +190,19 @@
     }
   }
 
+  function pollLoadOrders() {
+    loadOrders().catch((err) => {
+      window.LTA_TOAST.show('No se pudo actualizar el tablero: ' + err.message, 'error');
+      if (/no autorizado/i.test(err.message)) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        document.getElementById('admin-content').classList.add('hidden');
+        document.getElementById('auth-gate').classList.remove('hidden');
+        window.LTA_AUTH_GATE.showUnauthorized(document.getElementById('auth-gate'), err.message);
+      }
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     window.LTA_AUTH_GATE.wireSignOutButton(document.getElementById('btn-signout-header'));
 
@@ -219,7 +232,7 @@
             deliveryWhatsapp = (configData.config || {}).delivery_whatsapp_number || '';
           } catch (err) { /* el boton de WhatsApp cae a abrir el selector de contactos */ }
           await loadOrders();
-          pollTimer = setInterval(loadOrders, POLL_MS);
+          pollTimer = setInterval(pollLoadOrders, POLL_MS);
         } catch (err) {
           document.getElementById('admin-content').classList.add('hidden');
           document.getElementById('auth-gate').classList.remove('hidden');
