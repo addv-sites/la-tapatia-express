@@ -59,6 +59,28 @@ async function openDeliveryAddressForm(page) {
 }
 
 test.describe('Checkout — captura de dirección (mobile)', () => {
+  test('al elegir "a domicilio" el mapa invita a escribir (estado idle) y la lupa busca de inmediato', async ({ page }) => {
+    await mockAppsScript(page);
+    await mockGeoSearch(page, {
+      foundFor: 'camelinas',
+      results: [{ label: 'Av. Camelinas 1234', lat: 19.701, lng: -101.195, cp: '58270', colonia: 'Chapultepec Norte', precise: true }],
+    });
+    await openDeliveryAddressForm(page);
+
+    await expect(page.locator('#address-map-wrap')).toBeVisible();
+    await expect(page.locator('#address-map-idle')).toBeVisible();
+    await expect(page.locator('#address-map-idle')).toContainText(/mapa/i);
+    await expect(page.locator('#address-map-loading')).toBeHidden();
+
+    const searchBtn = page.locator('#btn-search-calle');
+    await expect(searchBtn).toBeVisible();
+    await expect(searchBtn).toHaveAttribute('aria-label', /buscar/i);
+
+    await page.fill('#field-calle', 'camelinas');
+    await searchBtn.click();
+    await expect(page.locator('#address-predictions')).toBeVisible({ timeout: 1200 });
+  });
+
   test('propuesta 07: las sugerencias muestran colonia y precisión', async ({ page }) => {
     await mockAppsScript(page);
     await mockGeoSearch(page, {

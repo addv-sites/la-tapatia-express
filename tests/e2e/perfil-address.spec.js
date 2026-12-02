@@ -95,6 +95,31 @@ test.describe('Mi Cuenta — dirección con mapa (mobile)', () => {
     expect(Number(upsertPayload.address_lng)).toBeCloseTo(-101.195, 2);
   });
 
+  test('sin dirección guardada, el mapa invita a escribir (estado idle) y la lupa busca de inmediato', async ({ page }) => {
+    await mockAppsScript(page);
+    await mockProfileAndGeo(page, { profileLatLng: false });
+    await page.goto('/cuenta/perfil/');
+    await expect(page.locator('#profile-content')).toBeVisible({ timeout: 10000 });
+    await page.click('#save-profile'); // "Editar"
+
+    // El mapa ya es visible aunque no haya pin — invita a escribir, no se queda en blanco.
+    await expect(page.locator('#address-map-wrap')).toBeVisible();
+    await expect(page.locator('#address-map-idle')).toBeVisible();
+    await expect(page.locator('#address-map-idle')).toContainText(/mapa/i);
+    await expect(page.locator('#address-map-loading')).toBeHidden();
+
+    const searchBtn = page.locator('#btn-search-address');
+    await expect(searchBtn).toBeVisible();
+    await expect(searchBtn).toHaveAttribute('aria-label', /buscar/i);
+    const box = await searchBtn.boundingBox();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(32); // affordance de toque, no 44 estricto por ser secundario dentro del input
+
+    // Escribe sin esperar el debounce y usa la lupa — debe buscar ya, no hasta 500ms después.
+    await page.fill('#field-address', 'camelinas');
+    await searchBtn.click();
+    await expect(page.locator('#address-predictions')).toBeVisible({ timeout: 1200 });
+  });
+
   test('sin resultados aparece el modo guiado con botón de ubicación', async ({ page }) => {
     await mockAppsScript(page);
     await mockProfileAndGeo(page, { profileLatLng: false });

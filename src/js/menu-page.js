@@ -145,11 +145,27 @@
     return parts.join(', ');
   }
 
-  function revealMap() {
+  /**
+   * El recuadro del mapa vive en 3 estados: 'idle' (invita a escribir, antes
+   * no había ningún indicio de que ahí iba a aparecer algo), 'loading'
+   * (esqueleto mientras se busca — antes se quedaba en silencio los ~500ms+
+   * de la búsqueda) y 'ready' (el mapa real de Leaflet, ya con pin).
+   */
+  function setMapAreaState(state) {
+    document.getElementById('address-map-idle').classList.toggle('hidden', state !== 'idle');
+    document.getElementById('address-map-loading').classList.toggle('hidden', state !== 'loading');
+  }
+
+  function showMapWrap() {
     const wrap = document.getElementById('address-map-wrap');
     wrap.classList.remove('hidden');
     wrap.classList.add('flex');
+  }
+
+  function revealMap() {
+    showMapWrap();
     initAddressMap();
+    setMapAreaState('ready');
     setTimeout(() => { if (addressMap) addressMap.invalidateSize(); }, 50);
   }
 
@@ -409,14 +425,32 @@
       '</button>';
   }
 
-  const runAddressSearch = debounce_(async (query) => {
+  async function performCalleSearch(query) {
     const box = document.getElementById('address-predictions');
     const results = await runAddressSearchNow(query);
+    setMapAreaState('idle');
     if (!results.length) { box.classList.add('hidden'); return; }
     box.innerHTML = results.map(renderPredictionRow).join('');
     box.classList.remove('hidden');
     Array.from(box.children).forEach((btn, i) => btn.addEventListener('click', () => pickAddressResult(results[i])));
-  }, 500);
+  }
+
+  const runAddressSearch = debounce_(performCalleSearch, 500);
+
+  /** Feedback instantáneo al teclear — antes no había ningún indicio de que algo pasaba durante el debounce + la red. */
+  function onCalleInput(value) {
+    showMapWrap();
+    if (value.trim().length >= 4) setMapAreaState('loading'); else setMapAreaState('idle');
+    runAddressSearch(value);
+  }
+
+  /** Lupa dentro del campo Calle: busca ya con lo que hay escrito, sin esperar el debounce. */
+  function triggerCalleSearchNow() {
+    const value = document.getElementById('field-calle').value;
+    showMapWrap();
+    if (value.trim().length >= 4) setMapAreaState('loading');
+    performCalleSearch(value);
+  }
 
   function pickAddressResult(r) {
     document.getElementById('field-calle').value = r.label;
@@ -579,6 +613,10 @@
       const isDelivery = currentOrderType() === 'delivery';
       toggleVisible(deliveryFeeRow, isDelivery, 'flex');
       toggleVisible(addressField, isDelivery, 'flex-col');
+      if (isDelivery && addressState === 'empty' && !addressLocked) {
+        showMapWrap();
+        setMapAreaState('idle');
+      }
       if (isDelivery && (addressState === 'ok' || addressState === 'approx') && document.getElementById('address-map-wrap').classList.contains('flex')) {
         setTimeout(() => { if (addressMap) addressMap.invalidateSize(); }, 50);
       }
@@ -671,12 +709,13 @@
     document.getElementById('btn-edit-address').addEventListener('click', enterEditAddress);
 
     const calleInput = document.getElementById('field-calle');
-    calleInput.addEventListener('input', (e) => runAddressSearch(e.target.value));
+    calleInput.addEventListener('input', (e) => onCalleInput(e.target.value));
     calleInput.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault(); // no mandar el form — este input vive dentro de <form>
       buscarDireccion();
     });
+    document.getElementById('btn-search-calle').addEventListener('click', triggerCalleSearchNow);
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#field-address')) document.getElementById('address-predictions').classList.add('hidden');
     });

@@ -8,7 +8,8 @@
     document.getElementById('field-phone'),
     document.getElementById('field-address'),
     document.getElementById('field-address-ref'),
-    document.getElementById('field-opt-in')
+    document.getElementById('field-opt-in'),
+    document.getElementById('btn-search-address')
   ];
 
   // --- Dirección: buscador + mapa + GPS (mismo patrón que menu-page.js, un
@@ -23,11 +24,29 @@
     return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
   }
 
-  function revealMap() {
+  /**
+   * Antes el mapa aparecía recién cuando ya había un resultado — mientras
+   * tanto no había ningún indicio de qué iba a pasar ni de que algo estaba
+   * buscando. Ahora el recuadro del mapa vive siempre visible en 3 estados:
+   * 'idle' (invita a escribir), 'loading' (esqueleto mientras se busca) y
+   * 'ready' (el mapa real de Leaflet, ya con pin).
+   */
+  function setMapAreaState(state) {
+    document.getElementById('address-map-idle').classList.toggle('hidden', state !== 'idle');
+    document.getElementById('address-map-loading').classList.toggle('hidden', state !== 'loading');
+  }
+
+  function showMapWrap() {
     const wrap = document.getElementById('address-map-wrap');
     wrap.classList.remove('hidden');
     wrap.classList.add('flex');
+  }
+
+  /** El mapa real (Leaflet) solo se activa cuando ya hay un pin que mostrar. */
+  function revealMap() {
+    showMapWrap();
     initAddressMap();
+    setMapAreaState('ready');
     setTimeout(() => { if (addressMap) addressMap.invalidateSize(); }, 50);
   }
 
@@ -134,9 +153,9 @@
     setAddressState(r.precise ? 'ok' : 'approx');
   }
 
-  const runAddressSearch = debounce_(async (query) => {
+  async function performAddressSearch(query) {
     const box = document.getElementById('address-predictions');
-    if (query.trim().length < 4) { box.classList.add('hidden'); toggleVisible_(document.getElementById('address-empty-help'), false, 'flex'); return; }
+    if (query.trim().length < 4) { box.classList.add('hidden'); setMapAreaState('idle'); toggleVisible_(document.getElementById('address-empty-help'), false, 'flex'); return; }
     const results = await runAddressSearchNow(query);
     if (!results.length) {
       box.classList.add('hidden');
@@ -145,11 +164,35 @@
       setAddressState('approx', 'No encontramos esa calle — toca el mapa donde está tu casa.');
       return;
     }
+    setMapAreaState('idle');
     toggleVisible_(document.getElementById('address-empty-help'), false, 'flex');
     box.innerHTML = results.map(renderPredictionRow).join('');
     box.classList.remove('hidden');
     Array.from(box.children).forEach((btn, i) => btn.addEventListener('click', () => pickAddressResult(results[i])));
-  }, 500);
+  }
+
+  const runAddressSearchDebounced = debounce_(performAddressSearch, 500);
+
+  /** Feedback instantáneo al teclear — no espera el debounce para avisar que algo pasa. */
+  function onAddressInput(value) {
+    const q = value.trim();
+    showMapWrap();
+    if (q.length >= 4) {
+      setMapAreaState('loading');
+    } else {
+      setMapAreaState('idle');
+      document.getElementById('address-predictions').classList.add('hidden');
+    }
+    runAddressSearchDebounced(value);
+  }
+
+  /** Lupa / Enter: busca ya, sin esperar el debounce — el botón debe sentirse inmediato. */
+  function triggerAddressSearchNow() {
+    const input = document.getElementById('field-address');
+    showMapWrap();
+    if (input.value.trim().length >= 4) setMapAreaState('loading');
+    performAddressSearch(input.value);
+  }
 
   function usarMiUbicacionFallback() {
     const btn = document.getElementById('btn-geo-fallback');
@@ -188,6 +231,9 @@
         revealMap();
         moveMarkerTo(Number(lat), Number(lng), 16);
         setAddressState('ok');
+      } else {
+        showMapWrap();
+        setMapAreaState('idle');
       }
     } else {
       document.getElementById('address-predictions').classList.add('hidden');
@@ -289,14 +335,15 @@
     document.getElementById('profile-form').addEventListener('submit', (e) => e.preventDefault());
 
     const addressInput = document.getElementById('field-address');
-    addressInput.addEventListener('input', (e) => runAddressSearch(e.target.value));
+    addressInput.addEventListener('input', (e) => onAddressInput(e.target.value));
     addressInput.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      runAddressSearch(e.target.value);
+      triggerAddressSearchNow();
     });
+    document.getElementById('btn-search-address').addEventListener('click', triggerAddressSearchNow);
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('#field-address') && !e.target.closest('#address-predictions')) {
+      if (!e.target.closest('#field-address') && !e.target.closest('#address-predictions') && !e.target.closest('#btn-search-address')) {
         document.getElementById('address-predictions').classList.add('hidden');
       }
     });
