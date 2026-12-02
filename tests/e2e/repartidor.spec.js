@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { mockAppsScript } from './helpers.js';
+import { mockAppsScript, disableLocalDevAutoLogin } from './helpers.js';
 
 test.describe('App Repartidor — mobile', () => {
   test('gate auth DRIVERS visible, app-content oculto sin token (mobile)', async ({ page }) => {
+    await disableLocalDevAutoLogin(page);
     await page.goto('/repartidor/');
     await expect(page).toHaveTitle(/Repartidor/);
     await expect(page.locator('#auth-gate')).toBeVisible();

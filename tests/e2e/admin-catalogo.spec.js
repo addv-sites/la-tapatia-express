@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { mockAppsScript } from './helpers.js';
+import { mockAppsScript, disableLocalDevAutoLogin } from './helpers.js';
 
 test.describe('Admin Catálogo — mobile', () => {
   test('gate auth Google visible, contenido oculto sin token (mobile)', async ({ page }) => {
+    await disableLocalDevAutoLogin(page);
     await page.goto('/admin/catalogo/');
     await expect(page).toHaveTitle(/Gestor de Catálogo/);
     await expect(page.locator('#auth-gate')).toBeVisible();
@@ -95,6 +96,7 @@ test.describe('Admin Catálogo — mobile', () => {
   });
 
   test('admin pedidos gate también requiere STAFF (mobile)', async ({ page }) => {
+    await disableLocalDevAutoLogin(page);
     await page.goto('/admin/pedidos/');
     await expect(page.locator('#auth-gate')).toBeVisible();
     await expect(page.locator('#admin-content')).toBeHidden();
@@ -102,6 +104,7 @@ test.describe('Admin Catálogo — mobile', () => {
   });
 
   test('admin config-envío gate STAFF (mobile) y KPIs', async ({ page }) => {
+    await disableLocalDevAutoLogin(page);
     await page.goto('/admin/config-envio/');
     await expect(page.locator('#auth-gate')).toBeVisible();
     // Debe contener tarifas Z1/Z2/Z3 una vez autenticado, sin auth muestra gate

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { disableLocalDevAutoLogin } from './helpers.js';
 
 test.describe('Autenticación Google — mobile (validación GSI)', () => {
   test('site.js expone googleClientId y appsScript.webAppUrl públicos (no secretos)', async ({ page }) => {
@@ -40,6 +41,7 @@ test.describe('Autenticación Google — mobile (validación GSI)', () => {
   });
 
   test('auth-gate renderGate muestra Google Sign-In button container en mobile 412px', async ({ page }) => {
+    await disableLocalDevAutoLogin(page);
     await page.goto('/admin/catalogo/');
     // auth-gate renderiza #google-signin-btn (GSI carga async, contenedor puede estar vacío pero attached)
     await expect(page.locator('#google-signin-btn')).toBeAttached({ timeout: 10000 });

@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://localhost:8080',
+    baseURL: 'http://localhost:8420',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -26,8 +26,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'python -m http.server 8080 --directory .',
-    url: 'http://localhost:8080',
+    // 8080 choca con un servicio del sistema en algunas máquinas de dev
+    // (ej. AgentService en Windows) que acepta la conexión pero nunca
+    // responde — http.server no logra bindear y el webServer de Playwright
+    // falla. 8420 es menos probable que esté ocupado.
+    command: 'python -m http.server 8420 --directory .',
+    url: 'http://localhost:8420',
     reuseExistingServer: true,
     timeout: 15000,
   },

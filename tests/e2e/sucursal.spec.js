@@ -10,15 +10,18 @@ test.describe('Sucursal / Ubicación — mobile', () => {
     const waLink = page.locator('#whatsapp-link');
     await expect(mapsLink).toBeVisible();
     await expect(waLink).toBeVisible();
-    // Links deben apuntar a URLs correctas desde site.js
+    // Links deben apuntar a URLs correctas desde site.js (número real, no hardcodeado —
+    // cambia si el negocio actualiza su WhatsApp de contacto en src/config/site.js)
+    const cfg = await page.evaluate(() => window.SITE_CONFIG);
     await expect(mapsLink).toHaveAttribute('href', /maps\.app\.goo\.gl|google\.com\/maps/);
-    await expect(waLink).toHaveAttribute('href', /wa\.me\/524433288181/);
+    await expect(waLink).toHaveAttribute('href', new RegExp('wa\\.me/' + cfg.whatsapp));
     const box1 = await mapsLink.boundingBox();
     const box2 = await waLink.boundingBox();
     expect(box1.height).toBeGreaterThanOrEqual(44);
     expect(box2.height).toBeGreaterThanOrEqual(44);
-    // Horario placeholder visible (requiresValidation: true)
-    await expect(page.locator('#schedule-text')).toContainText(/Horario por confirmar/);
+    // Horario placeholder visible (requiresValidation: true — ver CLAUDE.md,
+    // aún no se llenan horarios reales en CONFIG)
+    await expect(page.locator('#schedule-fallback')).toContainText(/Horario por confirmar/);
   });
 
   test('home muestra sucursal y navegación mobile bottom nav', async ({ page }) => {
@@ -26,14 +29,14 @@ test.describe('Sucursal / Ubicación — mobile', () => {
     await expect(page.locator('header')).toContainText(/La Tapatía Express/);
     // Aviso de servicio visible
     await expect(page.locator('aside')).toContainText(/Morelia/);
-    // Bottom nav debe ser visible en mobile (4 items)
+    // Bottom nav debe ser visible en mobile (Antojo, Menú, Pedido, Visítanos, Cuenta)
     const nav = page.locator('nav.fixed.bottom-0');
     await expect(nav).toBeVisible();
-    await expect(nav.locator('a')).toHaveCount(4);
-    // Botón cuenta en header
-    await expect(page.locator('a[aria-label="Mi cuenta"]')).toBeVisible();
+    await expect(nav.locator('a')).toHaveCount(5);
+    // Acceso a "Mi cuenta" vive en el bottom nav (tab "Cuenta"), no en el header
+    await expect(nav.locator('a[href="cuenta/perfil/"]')).toContainText('Cuenta');
     // Hero CTAs touch
-    const cta = page.locator('#whatsapp-hero-cta');
+    const cta = page.locator('#whatsapp-location-cta');
     await expect(cta).toBeVisible();
     const box = await cta.boundingBox();
     expect(box.height).toBeGreaterThanOrEqual(44);

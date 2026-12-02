@@ -45,6 +45,19 @@ export function fakeGoogleIdToken(email = 'test@addv.mx') {
   return `${header}.${payload}.fake-signature`;
 }
 
+/**
+ * auth-gate.js se salta el botón de Google en localhost/127.0.0.1 inyectando
+ * un token de relleno "dev@localhost" para comodidad de quien revisa el
+ * diseño a mano en el navegador (ver comentario en auth-gate.js). Playwright
+ * corre justo contra localhost, así que sin esto cada test de "gate visible
+ * sin sesión" dispara ese atajo, el backend real rechaza el token de relleno,
+ * y la página termina en "No autorizado" en vez del gate real. Llamar antes
+ * de page.goto() para neutralizarlo.
+ */
+export async function disableLocalDevAutoLogin(page) {
+  await page.addInitScript(() => localStorage.setItem('lta_id_token', 'no-es-un-jwt-valido'));
+}
+
 export async function injectAuth(page, email = 'test@addv.mx') {
   const token = fakeGoogleIdToken(email);
   await page.evaluate(({ t, e }) => {

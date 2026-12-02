@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockAppsScript } from './helpers.js';
+import { mockAppsScript, disableLocalDevAutoLogin } from './helpers.js';
 
 test.describe('Portal Cliente — mobile', () => {
   test('rastreo: formulario folio+teléfono accesible en mobile (44px touch targets)', async ({ page }) => {
@@ -35,6 +35,7 @@ test.describe('Portal Cliente — mobile', () => {
   });
 
   test('perfil: gate de auth Google visible en mobile, contenido oculto sin token', async ({ page }) => {
+    await disableLocalDevAutoLogin(page);
     await page.goto('/cuenta/perfil/');
     await expect(page.locator('#auth-gate')).toBeVisible();
     await expect(page.locator('#profile-content')).toBeHidden();
@@ -87,11 +88,11 @@ test.describe('Portal Cliente — mobile', () => {
 
   test('checkout invitado: agregar producto y ver carrito en mobile', async ({ page }) => {
     await mockAppsScript(page);
-    await page.goto('/menu/');
+    await page.goto('/menu/#pedido'); // abre el cart-overlay de una vez (mismo patrón que el tab "Pedido" de Home)
     // Espera a que cargue catálogo (mock)
     await page.waitForTimeout(1500);
     // Si hay productos mock, prueba flujo de agregar
-    const pedidoSection = page.locator('#pedido');
+    const pedidoSection = page.locator('#cart-overlay');
     await expect(pedidoSection).toBeVisible();
     // Formulario debe tener labels asociados y required
     await expect(page.locator('#field-name')).toBeVisible();
