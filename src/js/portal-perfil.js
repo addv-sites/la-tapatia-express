@@ -11,6 +11,168 @@
     document.getElementById('field-opt-in')
   ];
 
+  // --- Dirección: buscador + mapa + GPS (mismo patrón que menu-page.js, un
+  // solo campo en vez de calle+número+CP+colonia — aquí no hay esa
+  // granularidad previa que preservar). ---
+  const MORELIA_CENTER = [19.7008, -101.1844];
+  let addressMap = null;
+  let addressMarker = null;
+
+  function debounce_(fn, ms) {
+    let t = null;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  }
+
+  function revealMap() {
+    const wrap = document.getElementById('address-map-wrap');
+    wrap.classList.remove('hidden');
+    wrap.classList.add('flex');
+    initAddressMap();
+    setTimeout(() => { if (addressMap) addressMap.invalidateSize(); }, 50);
+  }
+
+  function hideMap() {
+    const wrap = document.getElementById('address-map-wrap');
+    wrap.classList.add('hidden');
+    wrap.classList.remove('flex');
+  }
+
+  function toggleVisible_(el, visible, displayClass) {
+    el.classList.toggle('hidden', !visible);
+    el.classList.toggle(displayClass, visible);
+  }
+
+  function setAddressState(state, message) {
+    const badge = document.getElementById('address-map-badge');
+    const dot = document.getElementById('address-map-badge-dot');
+    const text = document.getElementById('address-map-badge-text');
+    const feedback = document.getElementById('address-feedback');
+    const styles = {
+      ok: { dot: 'bg-tertiary', label: 'Dirección guardada', msg: message || 'Ubicación confirmada — así se entrega tu pedido.' },
+      approx: { dot: 'bg-secondary', label: 'Ubicación aproximada', msg: message || 'Ajusta el pin a tu casa si no quedó exacto.' }
+    };
+    const s = styles[state] || styles.approx;
+    badge.classList.remove('hidden');
+    badge.classList.add('flex');
+    dot.className = 'w-1.5 h-1.5 rounded-full ' + s.dot;
+    text.textContent = s.label;
+    feedback.textContent = s.msg;
+  }
+
+  function moveMarkerTo(lat, lng, zoom) {
+    document.getElementById('field-address-lat').value = lat;
+    document.getElementById('field-address-lng').value = lng;
+    if (!addressMap) return;
+    addressMap.setView([lat, lng], zoom || 16);
+    addressMarker.setLatLng([lat, lng]);
+  }
+
+  async function onAddressPinDragEnd() {
+    const ll = addressMarker.getLatLng();
+    document.getElementById('field-address-lat').value = ll.lat;
+    document.getElementById('field-address-lng').value = ll.lng;
+    const addressEl = document.getElementById('field-address');
+    const previous = addressEl.value;
+    setAddressState('approx', 'Buscando dirección de ese punto…');
+    try {
+      const data = await window.LTA_API.readAction('geo.reverseGeocode', { lat: ll.lat, lng: ll.lng });
+      addressEl.value = data.address;
+      setAddressState('ok', 'Pin ajustado a mano — así se entrega tu pedido.');
+    } catch (err) {
+      addressEl.value = previous;
+      setAddressState('approx', 'Pin ajustado a mano — no pudimos traducirlo a texto, pero la ubicación sí quedó guardada.');
+    }
+  }
+
+  function initAddressMap() {
+    if (addressMap || !window.L) return;
+    addressMap = L.map('address-map', { zoomControl: true }).setView(MORELIA_CENTER, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(addressMap);
+    addressMarker = L.marker(MORELIA_CENTER, { draggable: true }).addTo(addressMap);
+    addressMarker.on('dragend', onAddressPinDragEnd);
+  }
+
+  function pinIconSvg_() {
+    return '<svg viewBox="0 0 24 24" fill="none"><path d="M12 2C7.6 2 4 5.6 4 10c0 6 8 12 8 12s8-6 8-12c0-4.4-3.6-8-8-8z" fill="currentColor"/><circle cx="12" cy="10" r="3" fill="#fff"/></svg>';
+  }
+
+  /** Misma fila enriquecida (colonia + precisión) que el checkout — ver menu-page.js. */
+  function renderPredictionRow(r, i) {
+    const label = window.LTA_ESCAPE.html(r.label);
+    const colonia = r.colonia ? window.LTA_ESCAPE.html(r.colonia) : '';
+    const tag = r.precise
+      ? '<span class="shrink-0 font-label-sm text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-tertiary-container/20 text-tertiary">Precisión de calle</span>'
+      : '<span class="shrink-0 font-label-sm text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-secondary-container/30 text-secondary">Zona aproximada</span>';
+    return '<button type="button" data-i="' + i + '" class="w-full text-left px-3 py-2.5 flex items-center gap-2.5 border-t border-surface-container-high first:border-t-0 hover:bg-surface-container-low">' +
+      '<svg class="w-4 h-4 shrink-0 text-primary" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-pin"/></svg>' +
+      '<span class="min-w-0 flex-1"><span class="block font-body-sm text-body-sm text-on-surface truncate">' + label + '</span>' +
+      (colonia ? '<span class="block font-label-sm text-[11px] text-on-surface-variant">' + colonia + '</span>' : '') + '</span>' +
+      tag +
+      '</button>';
+  }
+
+  async function runAddressSearchNow(query) {
+    const q = query.trim();
+    if (q.length < 4) return [];
+    try {
+      const data = await window.LTA_API.readAction('geo.search', { q: q + ', Morelia, Michoacán' });
+      return data.results || [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function pickAddressResult(r) {
+    document.getElementById('field-address').value = r.label;
+    document.getElementById('address-predictions').classList.add('hidden');
+    toggleVisible_(document.getElementById('address-empty-help'), false, 'flex');
+    revealMap();
+    moveMarkerTo(r.lat, r.lng, r.precise ? 17 : 15);
+    setAddressState(r.precise ? 'ok' : 'approx');
+  }
+
+  const runAddressSearch = debounce_(async (query) => {
+    const box = document.getElementById('address-predictions');
+    if (query.trim().length < 4) { box.classList.add('hidden'); toggleVisible_(document.getElementById('address-empty-help'), false, 'flex'); return; }
+    const results = await runAddressSearchNow(query);
+    if (!results.length) {
+      box.classList.add('hidden');
+      revealMap();
+      toggleVisible_(document.getElementById('address-empty-help'), true, 'flex');
+      setAddressState('approx', 'No encontramos esa calle — toca el mapa donde está tu casa.');
+      return;
+    }
+    toggleVisible_(document.getElementById('address-empty-help'), false, 'flex');
+    box.innerHTML = results.map(renderPredictionRow).join('');
+    box.classList.remove('hidden');
+    Array.from(box.children).forEach((btn, i) => btn.addEventListener('click', () => pickAddressResult(results[i])));
+  }, 500);
+
+  function usarMiUbicacionFallback() {
+    const btn = document.getElementById('btn-geo-fallback');
+    if (!('geolocation' in navigator)) {
+      window.LTA_TOAST.show('Tu navegador no ofrece ubicación — ajusta el pin a mano.', 'error');
+      return;
+    }
+    btn.disabled = true;
+    setAddressState('approx', 'Obteniendo tu ubicación…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        moveMarkerTo(pos.coords.latitude, pos.coords.longitude, 17);
+        toggleVisible_(document.getElementById('address-empty-help'), false, 'flex');
+        onAddressPinDragEnd().finally(() => { btn.disabled = false; });
+      },
+      () => {
+        btn.disabled = false;
+        setAddressState('approx', 'No pudimos acceder a tu ubicación — toca el mapa donde está tu casa.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }
+
   function setEditing(value) {
     editing = value;
     const btn = document.getElementById('save-profile');
@@ -18,6 +180,20 @@
     btn.textContent = editing ? 'Guardar' : 'Editar';
     btn.classList.toggle('bg-secondary', editing);
     btn.classList.toggle('bg-primary', !editing);
+
+    if (editing) {
+      const lat = document.getElementById('field-address-lat').value;
+      const lng = document.getElementById('field-address-lng').value;
+      if (lat && lng) {
+        revealMap();
+        moveMarkerTo(Number(lat), Number(lng), 16);
+        setAddressState('ok');
+      }
+    } else {
+      document.getElementById('address-predictions').classList.add('hidden');
+      toggleVisible_(document.getElementById('address-empty-help'), false, 'flex');
+      hideMap();
+    }
   }
 
   async function loadProfile() {
@@ -27,6 +203,8 @@
     document.getElementById('field-phone').value = p.phone || '';
     document.getElementById('field-address').value = p.address || '';
     document.getElementById('field-address-ref').value = p.address_reference || '';
+    document.getElementById('field-address-lat').value = p.address_lat || '';
+    document.getElementById('field-address-lng').value = p.address_lng || '';
     document.getElementById('field-opt-in').checked = !!p.marketing_opt_in;
     renderPromo(p);
   }
@@ -79,11 +257,15 @@
     const btn = document.getElementById('save-profile');
     btn.disabled = true;
     try {
+      const lat = document.getElementById('field-address-lat').value;
+      const lng = document.getElementById('field-address-lng').value;
       await window.LTA_API.callAction('client.upsertProfile', {
         name: document.getElementById('field-name').value.trim(),
         phone: document.getElementById('field-phone').value.trim(),
         address: document.getElementById('field-address').value.trim(),
-        address_reference: document.getElementById('field-address-ref').value.trim()
+        address_reference: document.getElementById('field-address-ref').value.trim(),
+        address_lat: lat || undefined,
+        address_lng: lng || undefined
       }, idToken);
       await window.LTA_API.callAction('client.optInMarketing', {
         optIn: document.getElementById('field-opt-in').checked
@@ -105,6 +287,21 @@
       }
     });
     document.getElementById('profile-form').addEventListener('submit', (e) => e.preventDefault());
+
+    const addressInput = document.getElementById('field-address');
+    addressInput.addEventListener('input', (e) => runAddressSearch(e.target.value));
+    addressInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      runAddressSearch(e.target.value);
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#field-address') && !e.target.closest('#address-predictions')) {
+        document.getElementById('address-predictions').classList.add('hidden');
+      }
+    });
+    document.getElementById('btn-geo-fallback').addEventListener('click', usarMiUbicacionFallback);
+
     document.getElementById('btn-signout').addEventListener('click', () => {
       localStorage.removeItem('lta_id_token');
       window.LTA_AUTH.signOut();
