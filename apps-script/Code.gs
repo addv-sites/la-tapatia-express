@@ -565,7 +565,7 @@ function action_orderCreate_(payload, sessionId, idToken) {
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
-  return { order_id: folio, delivery_fee: deliveryFee, delivery_zone: deliveryZone, total: order.total, promo_applied: promoApplied };
+  return { order_id: folio, subtotal: subtotal, delivery_fee: deliveryFee, delivery_zone: deliveryZone, total: order.total, promo_applied: promoApplied };
 }
 
 /** Consume un crédito de envío gratis si el cliente tiene alguno disponible. Devuelve true si lo aplicó. */

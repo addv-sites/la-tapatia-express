@@ -28,6 +28,7 @@ export async function mockAppsScript(page) {
       'order.listMine': { orders: [] },
       'config.read': { config: {} },
       'analytics.read': { kpis: {} },
+      'order.create': { order_id: '#TA-0001', subtotal: 50, delivery_fee: 0, total: 50 },
     };
     const data = mocks[action] || {};
     await route.fulfill({

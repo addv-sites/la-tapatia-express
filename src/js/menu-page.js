@@ -7,6 +7,15 @@
     el.classList.toggle(displayClass, visible);
   }
 
+  // Vive a este nivel (no dentro del listener de DOMContentLoaded más abajo)
+  // porque refreshDeliveryQuote()/renderCartTotals() también la necesitan y
+  // están declaradas aquí arriba — de lo contrario el "Total" del carrito
+  // nunca se calcula (ReferenceError silencioso en una promesa no esperada).
+  function currentOrderType() {
+    const checked = document.querySelector('input[name="order_type"]:checked');
+    return checked ? checked.value : 'pickup';
+  }
+
   // Visor de imagen a detalle: tap en la miniatura abre grande + descripción.
   // El botón atrás del navegador/celular también lo cierra (popstate), en
   // vez de sacar al usuario de la página.
@@ -571,12 +580,12 @@
 
     let runtimeConfig = { delivery_enabled: window.SITE_CONFIG.featureFlags.deliveryEnabled };
 
-    function currentOrderType() {
-      const checked = document.querySelector('input[name="order_type"]:checked');
-      return checked ? checked.value : 'pickup';
-    }
-
     let cartHasItems = false;
+    // Se pone en true justo antes de limpiar el carrito tras un pedido exitoso,
+    // para que renderCart() no repinte "carrito vacío" / Subtotal $0 encima del
+    // panel de éxito — eso es lo que generaba desconfianza (ver captura del bug).
+    let justSubmitted = false;
+    const cartShoppingView = document.getElementById('cart-shopping-view');
 
     /** Repartidor no puede navegar sin un pin — el submit exige carrito con
      * productos y, si es entrega, una dirección confirmada o bloqueada
@@ -594,8 +603,18 @@
       cartList.innerHTML = '';
       cartHasItems = items.length > 0;
       if (items.length === 0) {
+        if (justSubmitted) {
+          // El carrito se vació por el pedido recién enviado, no porque esté
+          // genuinamente vacío — el panel de éxito ya muestra el costo real,
+          // así que este bloque (que volvería a mostrar $0) se mantiene oculto.
+          cartShoppingView.classList.add('hidden');
+          return;
+        }
+        cartShoppingView.classList.remove('hidden');
         cartEmpty.hidden = false;
       } else {
+        justSubmitted = false;
+        cartShoppingView.classList.remove('hidden');
         cartEmpty.hidden = true;
         form.classList.remove('hidden');
         document.getElementById('order-sending').classList.add('hidden');
@@ -864,6 +883,7 @@
       const folio = result.order_id;
 
       if (currentIdToken) await saveProfileFromForm();
+      justSubmitted = true;
       window.LTA_CART.clear();
 
       sendingEl.classList.add('hidden');
@@ -877,16 +897,28 @@
 
       // El fee de envío se calcula server-side (geocoding + zona) — aquí solo
       // mostramos lo que Code.gs ya regresó en la respuesta de order.create.
+      // Desglose completo (comida + envío + total) para que el cliente vea de
+      // dónde sale el cobro, nunca solo un número combinado.
       if (result.total != null) {
+        const breakdown = document.getElementById('success-breakdown');
+        breakdown.classList.remove('hidden');
+        breakdown.classList.add('flex');
+
+        if (result.subtotal != null) {
+          document.getElementById('success-subtotal-value').textContent = window.LTA_CATALOG.formatPrice(result.subtotal);
+        }
+
         document.getElementById('success-total-value').textContent = window.LTA_CATALOG.formatPrice(result.total);
         const totalRow = document.getElementById('success-total-row');
         totalRow.classList.remove('hidden');
         totalRow.classList.add('flex');
+
         if (customer.orderType === 'delivery' && result.delivery_fee) {
           document.getElementById('success-total-label').textContent = 'Total a pagar (incluye envío)';
-          const feeNote = document.getElementById('success-fee-note');
-          feeNote.textContent = 'Envío a tu zona: ' + window.LTA_CATALOG.formatPrice(result.delivery_fee);
-          feeNote.classList.remove('hidden');
+          const deliveryRow = document.getElementById('success-delivery-row');
+          document.getElementById('success-delivery-value').textContent = window.LTA_CATALOG.formatPrice(result.delivery_fee);
+          deliveryRow.classList.remove('hidden');
+          deliveryRow.classList.add('flex');
         }
       }
 

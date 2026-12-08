@@ -106,3 +106,126 @@ test.describe('Portal Cliente — mobile', () => {
     expect(box.height).toBeGreaterThanOrEqual(44);
   });
 });
+
+test.describe('Portal Cliente — pedido confirmado (mobile)', () => {
+  // El service worker (PWA) puede servir /data/catalog.json real desde su
+  // propio cache, pisando el mock de catalog.read del test — sin esto el
+  // carrito se llena con el catálogo real en vez del producto mockeado.
+  test.use({ serviceWorkers: 'block' });
+  // La revalidación en vivo del catálogo (fetch mockeado) ocasionalmente no
+  // llega a pintar el producto cuando corre junto al resto de la suite
+  // (carga sobre el server de dev de un solo hilo) — no es una falla de la
+  // app (verificado manualmente, repetible): reintenta en vez de marcar rojo
+  // una corrida lenta del entorno.
+  test.describe.configure({ retries: 2 });
+
+  test('desglose comida+envío+total visible, bloque de carrito en $0 oculto', async ({ page }) => {
+    await mockAppsScript(page);
+    // El cart-overlay cubre #category-sections cuando se abre con #pedido, así
+    // que primero se agrega el producto desde el menú (overlay cerrado) y
+    // luego se abre el carrito, como haría un cliente real.
+    await page.goto('/menu/');
+    const addBtn = page.locator('button[aria-label^="Agregar Tacos"]');
+    await addBtn.waitFor({ state: 'visible', timeout: 20000 }); // revalidación en vivo del catálogo puede tardar bajo carga de la suite
+    await addBtn.click();
+    await page.click('#nav-pedido');
+    await expect(page.locator('#cart-overlay')).toBeVisible();
+
+    await page.fill('#field-name', 'Cliente de Prueba');
+    await page.fill('#field-phone', '4433288181');
+
+    const submit = page.locator('#submit-order');
+    await expect(submit).toBeEnabled();
+    await submit.click();
+
+    const success = page.locator('#order-success');
+    await expect(success).toBeVisible({ timeout: 5000 });
+
+    // El bloque viejo (Subtotal/Total que se iba a $0) debe desaparecer —
+    // ya no tiene sentido mostrarlo, el carrito se vació a propósito.
+    await expect(page.locator('#cart-shopping-view')).toBeHidden();
+
+    // El desglose nuevo muestra comida + total explícitos (sin negar el dato).
+    const breakdown = page.locator('#success-breakdown');
+    await expect(breakdown).toBeVisible();
+    await expect(page.locator('#success-subtotal-value')).toHaveText('$50 MXN');
+    await expect(page.locator('#success-total-value')).toHaveText('$50 MXN');
+  });
+
+  test('pedido a domicilio: desglose muestra comida + envío por separado (caso de la captura original)', async ({ page }) => {
+    await mockAppsScript(page); // catalog.read/config.read — registrado PRIMERO: Playwright corre el route MÁS RECIENTE primero, así que el handler de abajo (más específico) gana y cae a este vía route.fallback() para lo que no reconoce
+    await page.route('**/macros/s/**', async (route) => {
+      const req = route.request();
+      let action = 'unknown';
+      let payload = {};
+      try {
+        if (req.method() === 'POST') {
+          const body = req.postDataJSON();
+          action = body?.action || action;
+          payload = body?.payload || {};
+        } else {
+          const url = new URL(req.url());
+          action = url.searchParams.get('action') || action;
+        }
+      } catch {}
+
+      if (action === 'geo.search') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { results: [] } }) });
+        return;
+      }
+      if (action === 'geo.reverseGeocode') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { address: 'Calle Simulada 123', cp: '58000', colonia: 'Centro (GPS)' } }) });
+        return;
+      }
+      if (action === 'delivery.quote') {
+        // Sin esto, delivery_enabled:true pero delivery.quote no mockeado
+        // cae a {} por default de mockAppsScript → !data.available → el
+        // checkout marca "Fuera de zona" y deja #submit-order disabled.
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { available: true, cost: 75, km: 3, distance_km: 3.0 } }) });
+        return;
+      }
+      if (action === 'order.create') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { order_id: '#TA-0046', subtotal: 102, delivery_fee: 75, delivery_zone: '3km', total: 177 } }) });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto('/menu/');
+    const addBtn = page.locator('button[aria-label^="Agregar Tacos"]');
+    await addBtn.waitFor({ state: 'visible', timeout: 20000 });
+    await addBtn.click();
+    await page.click('#nav-pedido');
+    await expect(page.locator('#cart-overlay')).toBeVisible();
+
+    await page.locator('label:has-text("A domicilio")').click();
+    await expect(page.locator('#field-address')).toBeVisible();
+
+    // Modo guiado con GPS (propuesta 08): sin resultados de texto, el botón
+    // "usar mi ubicación actual" deja el pin en estado 'ok' sin varar al cliente.
+    await page.fill('#field-calle', 'callequenoexiste123');
+    await page.click('#btn-buscar-direccion');
+    await expect(page.locator('#address-empty-help')).toBeVisible({ timeout: 3000 });
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: 19.7008, longitude: -101.1844 });
+    await page.click('#btn-geo-fallback');
+    await expect(page.locator('#address-map-badge-text')).toHaveText('Precisión de calle', { timeout: 5000 });
+
+    await page.fill('#field-name', 'Cliente de Prueba Domicilio');
+    await page.fill('#field-phone', '4433288181');
+
+    const submit = page.locator('#submit-order');
+    await expect(submit).toBeEnabled();
+    await submit.click();
+
+    const success = page.locator('#order-success');
+    await expect(success).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#cart-shopping-view')).toBeHidden();
+
+    await expect(page.locator('#success-subtotal-value')).toHaveText('$102 MXN');
+    await expect(page.locator('#success-delivery-row')).toBeVisible();
+    await expect(page.locator('#success-delivery-value')).toHaveText('$75 MXN');
+    await expect(page.locator('#success-total-value')).toHaveText('$177 MXN');
+    await expect(page.locator('#success-total-label')).toContainText(/incluye envío/i);
+  });
+});
