@@ -56,7 +56,7 @@
     document.getElementById('order-folio').textContent = order.order_id;
     document.getElementById('order-customer').textContent = order.customer_name;
     document.getElementById('order-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
-    document.getElementById('order-pickup').textContent = 'Recoger en: ' + (data.pickup_address || 'Sucursal');
+    document.getElementById('order-pickup').textContent = data.pickup_address || 'Sucursal';
     document.getElementById('order-address').textContent = order.delivery_address || 'Recoge en sucursal';
     document.getElementById('order-notes').textContent = order.notes || '';
     document.getElementById('order-notes').classList.toggle('hidden', !order.notes);

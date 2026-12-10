@@ -42,10 +42,26 @@
         <span class="px-2.5 py-1 rounded-md bg-primary text-on-primary font-headline-sm text-headline-sm" id="order-folio"></span>
         <span class="font-price-md text-price-md text-primary font-bold" id="order-total"></span>
       </div>
-      <div>
+      <div class="flex flex-col gap-2">
         <p class="font-label-md text-label-md font-bold" id="order-customer"></p>
-        <p class="font-body-sm text-body-sm text-on-surface-variant" id="order-pickup"></p>
-        <p class="font-body-sm text-body-sm text-on-surface-variant" id="order-address"></p>
+        <div class="flex items-start gap-2.5 bg-mustard-light/70 rounded-lg p-2.5">
+          <div class="w-7 h-7 rounded-full bg-secondary text-on-secondary flex items-center justify-center flex-shrink-0">
+            <svg class="w-4 h-4" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-storefront"/></svg>
+          </div>
+          <div class="min-w-0">
+            <span class="block font-label-sm text-label-sm text-on-secondary-container">Recoger en sucursal</span>
+            <p class="font-body-sm text-body-sm text-on-surface font-bold leading-snug" id="order-pickup"></p>
+          </div>
+        </div>
+        <div class="flex items-start gap-2.5 bg-primary-fixed rounded-lg p-2.5">
+          <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center flex-shrink-0">
+            <svg class="w-4 h-4" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-pin"/></svg>
+          </div>
+          <div class="min-w-0">
+            <span class="block font-label-sm text-label-sm text-primary">Entregar a cliente</span>
+            <p class="font-body-sm text-body-sm text-on-surface font-bold leading-snug" id="order-address"></p>
+          </div>
+        </div>
       </div>
       <p id="order-notes" class="hidden font-body-sm text-body-sm bg-mustard-light/70 p-2 rounded-lg"></p>
       <div id="order-items" class="bg-crema-surface p-2.5 rounded-lg flex flex-col gap-1"></div>

@@ -21,15 +21,18 @@
     const card = document.createElement('div');
     card.className = 'bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-2';
     card.innerHTML =
-      '<div class="flex items-start justify-between">' +
-      '  <span class="font-headline-sm text-headline-sm text-primary">' + order.order_id + '</span>' +
-      '  <span class="font-label-sm text-label-sm text-on-surface-variant">' + (order.order_type === 'delivery' ? 'A domicilio' : 'Para llevar') + '</span>' +
-      '</div>' +
-      '<p class="font-label-md text-label-md font-bold text-on-surface">' + window.LTA_ESCAPE.html(order.customer_name) + '</p>' +
-      '<p class="font-body-sm text-body-sm text-on-surface-variant">' + summary + '</p>' +
-      '<div class="flex items-center justify-between pt-1">' +
-      '  <span class="font-price-md text-price-md text-on-surface font-bold">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>' +
-      '  <a href="https://wa.me/' + String(order.customer_phone).replace(/\D/g, '') + '" target="_blank" rel="noopener" class="text-whatsapp-green"><svg class="w-5 h-5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-whatsapp"/></svg></a>' +
+      '<div class="rounded-lg border-l-4 border-tertiary bg-tertiary-container/10 p-2.5 flex flex-col gap-1.5">' +
+      '  <span class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-tertiary">Cliente</span>' +
+      '  <div class="flex items-start justify-between">' +
+      '    <span class="font-headline-sm text-headline-sm text-primary">' + order.order_id + '</span>' +
+      '    <span class="font-label-sm text-label-sm text-on-surface-variant">' + (order.order_type === 'delivery' ? 'A domicilio' : 'Para llevar') + '</span>' +
+      '  </div>' +
+      '  <p class="font-label-md text-label-md font-bold text-on-surface">' + window.LTA_ESCAPE.html(order.customer_name) + '</p>' +
+      '  <p class="font-body-sm text-body-sm text-on-surface-variant">' + summary + '</p>' +
+      '  <div class="flex items-center justify-between pt-1">' +
+      '    <span class="font-price-md text-price-md text-on-surface font-bold">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>' +
+      '    <a href="https://wa.me/' + String(order.customer_phone).replace(/\D/g, '') + '" target="_blank" rel="noopener" aria-label="Escribir al cliente por WhatsApp" class="text-whatsapp-green"><svg class="w-5 h-5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-whatsapp"/></svg></a>' +
+      '  </div>' +
       '</div>' +
       '<div class="flex items-center gap-2 pt-2 action-slot"></div>';
 
@@ -43,10 +46,18 @@
     } else if (order.status === 'listo' || order.status === 'en_reparto') {
       const finalizeBtn = actionBtn('Finalizar y Entregar', 'bg-tertiary text-on-tertiary w-full', () => updateStatus(order.order_id, 'entregado'));
       if (order.order_type === 'delivery') {
+        const repartidorBlock = document.createElement('div');
+        repartidorBlock.className = 'rounded-lg border-l-4 border-secondary bg-secondary-container/15 p-2.5 flex flex-col gap-2 w-full';
+        const label = document.createElement('span');
+        label.className = 'font-label-sm text-[10px] font-bold uppercase tracking-wide text-on-secondary-container';
+        label.textContent = 'Repartidor';
+        repartidorBlock.appendChild(label);
+        repartidorBlock.appendChild(driverSelect(order));
+        repartidorBlock.appendChild(deliveryLinkBlock(order));
+
         const stack = document.createElement('div');
         stack.className = 'flex flex-col gap-2 w-full';
-        stack.appendChild(driverSelect(order));
-        stack.appendChild(deliveryLinkBlock(order));
+        stack.appendChild(repartidorBlock);
         stack.appendChild(finalizeBtn);
         actionSlot.appendChild(stack);
       } else {
