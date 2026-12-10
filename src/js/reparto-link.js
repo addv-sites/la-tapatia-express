@@ -72,9 +72,11 @@
     document.getElementById('nav-google').href = mapsUrl(order.delivery_address || '');
     document.getElementById('nav-waze').href = wazeUrl(order.delivery_address || '');
 
-    // Lo que se cobra al cliente — con nota de cambio solo si el checkout capturó una denominación.
-    document.getElementById('charge-card').classList.remove('hidden');
-    document.getElementById('charge-card').classList.add('flex');
+    // Desglose de dinero: lo que se cobra al cliente vs. lo que le corresponde
+    // al repartidor (comisión fija configurada en Repartidores). Si no hay
+    // comisión configurada, se muestra solo el cobro (comportamiento previo).
+    document.getElementById('money-card').classList.remove('hidden');
+    document.getElementById('money-card').classList.add('flex');
     document.getElementById('charge-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
     if (order.cash_denomination) {
       const change = Number(order.cash_denomination) - Number(order.total);
@@ -83,12 +85,15 @@
         (change > 0 ? ' — lleva ' + window.LTA_CATALOG.formatPrice(change) + ' de cambio.' : '.');
       note.classList.remove('hidden');
     }
-
-    // Lo que le corresponde al repartidor — comisión fija configurada en Repartidores.
     if (data.driver_commission) {
-      document.getElementById('commission-card').classList.remove('hidden');
-      document.getElementById('commission-card').classList.add('flex');
-      document.getElementById('commission-value').textContent = window.LTA_CATALOG.formatPrice(data.driver_commission);
+      const commission = Number(data.driver_commission);
+      const handover = Number(order.total) - commission;
+      document.getElementById('handover-row').classList.remove('hidden');
+      document.getElementById('handover-row').classList.add('flex');
+      document.getElementById('handover-total').textContent = window.LTA_CATALOG.formatPrice(handover);
+      document.getElementById('commission-row').classList.remove('hidden');
+      document.getElementById('commission-row').classList.add('flex');
+      document.getElementById('commission-value').textContent = window.LTA_CATALOG.formatPrice(commission);
     }
 
     renderMap(order);

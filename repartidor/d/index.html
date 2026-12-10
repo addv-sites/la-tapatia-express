@@ -73,17 +73,20 @@
       </div>
     </div>
 
-    <div id="charge-card" class="hidden bg-error-container text-on-error-container rounded-xl p-4 shadow-sm flex flex-col gap-1">
+    <div id="money-card" class="hidden bg-surface-container-lowest border border-outline-variant rounded-xl p-4 shadow-sm flex flex-col gap-2">
       <div class="flex items-center justify-between">
-        <span class="font-label-md text-label-md font-bold">Total a cobrar al cliente</span>
-        <span class="font-headline-sm text-headline-sm font-bold" id="charge-total"></span>
+        <span class="font-body-sm text-body-sm text-on-surface-variant">Cobras al cliente</span>
+        <span class="font-price-md text-price-md font-bold text-on-surface" id="charge-total"></span>
       </div>
-      <p id="charge-cash-note" class="hidden font-body-sm text-[12px]"></p>
-    </div>
-
-    <div id="commission-card" class="hidden bg-tertiary-container text-on-tertiary-container rounded-xl p-4 shadow-sm flex items-center justify-between">
-      <span class="font-label-md text-label-md font-bold">Tu pago por esta entrega</span>
-      <span class="font-headline-sm text-headline-sm font-bold" id="commission-value"></span>
+      <p id="charge-cash-note" class="hidden font-body-sm text-[12px] text-on-surface-variant"></p>
+      <div id="handover-row" class="hidden flex items-center justify-between">
+        <span class="font-body-sm text-body-sm text-on-surface-variant">− Entregas al negocio</span>
+        <span class="font-price-md text-price-md font-bold text-on-surface" id="handover-total"></span>
+      </div>
+      <div id="commission-row" class="hidden flex items-center justify-between border-t border-dashed border-outline-variant pt-2">
+        <span class="font-label-md text-label-md font-bold text-tertiary">= Tu ganancia</span>
+        <span class="font-headline-sm text-headline-sm font-bold text-tertiary" id="commission-value"></span>
+      </div>
     </div>
 
     <a id="nav-google" href="#" target="_blank" rel="noopener" class="min-h-[56px] rounded-xl bg-primary text-on-primary flex items-center justify-center gap-2 font-headline-sm text-headline-sm shadow-md">
