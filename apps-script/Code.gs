@@ -559,10 +559,12 @@ function action_orderCreate_(payload, sessionId, idToken) {
     source: 'sitio',
     whatsapp_sent: false,
     internal_notes: '',
-    reject_reason: ''
+    reject_reason: '',
+    promo_applied: promoApplied,
+    driver_payment_status: ''
   };
 
-  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason'];
+  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status'];
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
@@ -669,10 +671,50 @@ function action_orderUpdateStatus_(payload, user) {
     if (payload.status === 'entregado') {
       const email = String(found.row[found.headers.indexOf('customer_email')] || '').toLowerCase();
       if (email) awardPromoProgress_(email);
+      // Envío de cortesía: el cliente no lo pagó, pero a quien entregó sí se le debe
+      // su comisión — se marca "pendiente" para que el admin lo lleve en el control de pagos.
+      const promoAppliedCol = found.headers.indexOf('promo_applied');
+      if (promoAppliedCol >= 0 && found.row[promoAppliedCol] === true) {
+        sh.getRange(found.rowIndex, requireCol_(found.headers, 'driver_payment_status')).setValue('pendiente');
+      }
     }
     logAudit_(user.email, 'order.updateStatus', 'PEDIDOS', payload.order_id, { status: before }, { status: payload.status });
     return { ok: true };
   });
+}
+
+/** Admin marca pendiente/pagado la comisión de un envío de cortesía (lo cobra quien entregó, no el cliente). */
+function action_orderDriverPaymentUpdate_(payload, user) {
+  return withLock_(() => {
+    const found = findOrderRow_(payload.order_id);
+    if (!found) throw new Error('Pedido no encontrado');
+    if (payload.status !== 'pendiente' && payload.status !== 'pagado') {
+      throw new Error('Estado de pago inválido');
+    }
+    const sh = sheet_('PEDIDOS');
+    const before = found.row[found.headers.indexOf('driver_payment_status')];
+    sh.getRange(found.rowIndex, requireCol_(found.headers, 'driver_payment_status')).setValue(payload.status);
+    logAudit_(user.email, 'order.driverPaymentUpdate', 'PEDIDOS', payload.order_id, { driver_payment_status: before }, { driver_payment_status: payload.status });
+    return { ok: true };
+  });
+}
+
+/**
+ * Lista de envíos de cortesía (promo_applied=true, ya entregados) para el
+ * control de pagos a repartidor de /admin/pagos-repartidor/. Un pedido sin
+ * driver_id (entregado por un link de reparto sin repartidor dado de alta en
+ * DRIVERS) se agrupa aparte en el frontend — aquí se regresa tal cual viene.
+ */
+function action_driverPaymentsList_() {
+  const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.promo_applied === true && o.status === 'entregado');
+  return {
+    orders: orders.map((o) => ({
+      order_id: o.order_id,
+      created_at: o.created_at,
+      driver_id: o.driver_id || '',
+      driver_payment_status: o.driver_payment_status || 'pendiente'
+    }))
+  };
 }
 
 /**
@@ -772,7 +814,8 @@ function action_deliveryGetByToken_(payload) {
       items: get('items'),
       total: get('total'),
       delivery_fee: get('delivery_fee'),
-      cash_denomination: get('cash_denomination')
+      cash_denomination: get('cash_denomination'),
+      promo_applied: get('promo_applied') === true
     },
     pickup_address: branch ? branch.address : '',
     driver_commission: Number(config.driver_fixed_commission || 0)
@@ -1335,15 +1378,64 @@ function action_clientOrders_(payload) {
   return { orders: rows.slice(0, 20) };
 }
 
+const INCIDENCIAS_HEADERS = ['timestamp', 'order_id', 'driver_email', 'reason', 'resolved', 'reporter_type', 'reporter_email', 'photos'];
+const MAX_INCIDENT_PHOTOS = 4;
+const MAX_INCIDENT_PHOTO_BYTES = 512 * 1024; // 512KB — el cliente ya comprime a WebP antes de mandar, esto es el límite duro del servidor
+
 function action_incidentReport_(payload, user) {
   appendRow_('INCIDENCIAS', {
     timestamp: Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
     order_id: payload.order_id,
     driver_email: user.email,
     reason: payload.reason,
-    resolved: false
-  }, ['timestamp', 'order_id', 'driver_email', 'reason', 'resolved']);
+    resolved: false,
+    reporter_type: 'driver',
+    reporter_email: user.email,
+    photos: ''
+  }, INCIDENCIAS_HEADERS);
   return { ok: true };
+}
+
+/**
+ * Reporte de incidencia por el cliente sobre un pedido puntual — el folio lo
+ * elige de su propio historial (order.listMine resuelve por ID token), nunca
+ * un order_id de otra persona. Las fotos ya llegan en WebP comprimidas por el
+ * navegador del cliente (≤512KB cada una) — esto solo repite el límite del
+ * lado del servidor, nunca confía solo en lo que mandó el cliente.
+ */
+function action_clientIncidentReport_(payload, user) {
+  const reason = String(payload.reason || '').trim();
+  if (!reason) throw new Error('Falta describir el problema');
+
+  const found = findOrderRow_(payload.order_id);
+  if (!found) throw new Error('Pedido no encontrado');
+  const orderEmail = String(found.row[found.headers.indexOf('customer_email')] || '').toLowerCase();
+  if (!orderEmail || orderEmail !== user.email) throw new Error('Ese pedido no pertenece a tu cuenta');
+
+  const photos = Array.isArray(payload.photos) ? payload.photos.slice(0, MAX_INCIDENT_PHOTOS) : [];
+  const urls = photos.map((p) => {
+    if (p.mimeType !== 'image/webp') throw new Error('Las fotos deben mandarse en formato WebP');
+    const bytes = Utilities.base64Decode(p.base64Data);
+    if (bytes.length > MAX_INCIDENT_PHOTO_BYTES) throw new Error('Una foto pesa más de 512KB — vuelve a intentar');
+    const folder = getOrCreateFolderPath_(['laTapatia', 'incidencias', payload.order_id]);
+    const blob = Utilities.newBlob(bytes, 'image/webp', payload.order_id + '-' + Date.now() + '.webp');
+    const file = folder.createFile(blob);
+    Drive.Permissions.create({ role: 'reader', type: 'anyone' }, file.getId());
+    return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1000';
+  });
+
+  appendRow_('INCIDENCIAS', {
+    timestamp: Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
+    order_id: payload.order_id,
+    driver_email: '',
+    reason: sanitizeSheetText_(reason),
+    resolved: false,
+    reporter_type: 'cliente',
+    reporter_email: user.email,
+    photos: JSON.stringify(urls)
+  }, INCIDENCIAS_HEADERS);
+  logAudit_(user.email, 'client.incidentReport', 'INCIDENCIAS', payload.order_id, null, { reason: reason, photos: urls.length });
+  return { ok: true, photos: urls };
 }
 
 function action_analyticsRead_(payload) {
@@ -1437,6 +1529,8 @@ function route_(action, payload, idToken, sessionId) {
     case 'analytics.read': return action_analyticsRead_(payload, requireRole_(idToken, 'ADDV'));
     case 'order.list': return action_orderList_(payload, requireRole_(idToken, 'STAFF'));
     case 'order.updateStatus': return action_orderUpdateStatus_(payload, resolveDeliveryActor_(payload, idToken));
+    case 'order.driverPaymentUpdate': return action_orderDriverPaymentUpdate_(payload, requireRole_(idToken, 'STAFF'));
+    case 'driverPayments.list': return action_driverPaymentsList_(requireRole_(idToken, 'STAFF'));
     case 'order.delete': return action_orderDelete_(payload, requireRole_(idToken, 'STAFF'));
     case 'order.assignDriver': return action_orderAssignDriver_(payload, requireRole_(idToken, 'STAFF'));
     case 'order.generateDeliveryLink': return action_orderGenerateDeliveryLink_(payload, requireRole_(idToken, 'STAFF'));
@@ -1461,6 +1555,7 @@ function route_(action, payload, idToken, sessionId) {
     case 'driver.myDeliveries': return action_driverMyDeliveries_(requireRole_(idToken, 'DRIVERS'));
     case 'driver.pingLocation': return action_driverPingLocation_(payload, resolveDriverActor_(payload, idToken));
     case 'incident.report': return action_incidentReport_(payload, resolveDriverActor_(payload, idToken));
+    case 'client.incidentReport': return action_clientIncidentReport_(payload, requireRole_(idToken, 'ANY'));
 
     case 'client.upsertProfile': return action_clientUpsertProfile_(payload, requireRole_(idToken, 'ANY'));
     case 'client.optInMarketing': return action_clientOptInMarketing_(payload, requireRole_(idToken, 'ANY'));

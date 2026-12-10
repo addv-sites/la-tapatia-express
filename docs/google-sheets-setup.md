@@ -34,7 +34,7 @@ Después de crear los encabezados, **carga el menú real** copiando los producto
 
 ### `PEDIDOS`
 ```
-order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason
+order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status
 ```
 `delivery_token`/`delivery_token_status` son del link de reparto sin login ("Generar link de reparto" en Gestión de Pedidos) — se llenan solos, no captures nada a mano.
 Se llena sola — el sitio escribe aquí en cada pedido. No captures nada a mano salvo que quieras crear un pedido de prueba.
@@ -89,8 +89,9 @@ Auditoría automática — se llena sola en cada escritura del admin.
 
 ### `INCIDENCIAS`
 ```
-timestamp	order_id	driver_email	reason	resolved
+timestamp	order_id	driver_email	reason	resolved	reporter_type	reporter_email	photos
 ```
+`reporter_type` es `driver` o `cliente`. `photos` es un JSON array de URLs (vacío si no se adjuntó ninguna) — las fotos de reportes de cliente siempre llegan en WebP, comprimidas en el navegador antes de subir.
 Se llena sola cuando un repartidor reporta una incidencia.
 
 ## Paso 3 — Desplegar Apps Script

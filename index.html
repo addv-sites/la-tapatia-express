@@ -82,6 +82,17 @@
     <span class="inline-flex items-center gap-1 shrink-0 px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[10px] uppercase font-bold tracking-wider">En Vivo</span>
   </aside>
 
+  <div id="promo-free-banner" class="hidden w-full px-margin pt-2.5">
+    <div class="flex items-center gap-2.5 rounded-xl p-3 shadow-sm" style="background:linear-gradient(135deg,#006d30,#005223);">
+      <span class="text-lg" aria-hidden="true">🎉</span>
+      <p class="flex-1 min-w-0 font-label-sm text-label-sm text-white"><strong>Tienes un envío gratis esperando.</strong> Pídelo hoy antes de que se te antoje otra cosa.</p>
+      <a href="menu/" class="shrink-0 px-2.5 py-1 rounded-full bg-white/20 text-white font-label-sm text-[11px] font-bold">Pedir</a>
+      <button id="promo-free-banner-dismiss" type="button" aria-label="Cerrar aviso" class="shrink-0 w-6 h-6 rounded-full bg-white/20 text-white flex items-center justify-center">
+        <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="assets/icons/sprite.svg#icon-close"/></svg>
+      </button>
+    </div>
+  </div>
+
   <section aria-labelledby="hero-heading" class="relative w-full overflow-hidden px-margin pt-4 pb-2">
     <div class="relative w-full rounded-2xl overflow-hidden shadow-lg bg-surface-container-highest">
       <div class="relative w-full aspect-[4/3] xs:aspect-[16/11] bg-chile-dark">
@@ -328,6 +339,7 @@
 <script src="src/js/catalog.js"></script>
 <script src="src/js/cart-fly.js"></script>
 <script src="src/js/order-notifications.js"></script>
+<script src="src/js/promo-banner.js"></script>
 <script src="src/js/pwa-install.js"></script>
 <script>
 (function () {

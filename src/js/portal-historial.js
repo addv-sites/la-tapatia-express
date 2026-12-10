@@ -61,19 +61,208 @@
   }
 
   function pastRow(order) {
-    const row = document.createElement('a');
-    row.href = '../rastreo/?folio=' + encodeURIComponent(order.order_id) + '&tel=' + encodeURIComponent(order.customer_phone);
-    row.dataset.orderId = order.order_id;
-    row.className = 'flex items-center justify-between gap-2 px-4 py-3 border-t border-surface-container-low first:border-t-0';
+    const wrap = document.createElement('div');
+    wrap.dataset.orderId = order.order_id;
+    wrap.className = 'border-t border-surface-container-low first:border-t-0';
+
+    const link = document.createElement('a');
+    link.href = '../rastreo/?folio=' + encodeURIComponent(order.order_id) + '&tel=' + encodeURIComponent(order.customer_phone);
+    link.className = 'flex items-center justify-between gap-2 px-4 py-3';
     const cancelLabel = CANCEL_LABEL[order.status];
-    row.innerHTML =
+    link.innerHTML =
       '<div class="min-w-0 flex flex-col">' +
       '  <span class="font-headline-sm text-headline-sm text-on-surface-variant">' + escapeHtml(order.order_id) + '</span>' +
       '  <span class="font-label-sm text-label-sm text-on-surface-variant">' + humanizeDate(order.created_at) +
            (cancelLabel ? ' · <span class="text-error font-bold">' + cancelLabel + '</span>' : '') + '</span>' +
       '</div>' +
       '<span class="font-price-md text-price-md text-on-surface shrink-0">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>';
-    return row;
+    wrap.appendChild(link);
+
+    if (order.status === 'entregado') {
+      wrap.appendChild(reportToggle(order));
+    }
+
+    return wrap;
+  }
+
+  // ---- Reporte de incidencia del cliente: folio ya resuelto (este pedido),
+  // motivo + hasta 4 fotos comprimidas a WebP (≤512KB c/u) en el navegador. ----
+
+  const REPORT_REASONS = ['Producto en mal estado', 'Faltó algo', 'Error de pedido', 'Otro'];
+  const MAX_REPORT_PHOTOS = 4;
+  const MAX_REPORT_PHOTO_BYTES = 512 * 1024;
+
+  function compressToWebpBase64_(file, maxDim) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Archivo de imagen inválido'));
+        img.onload = () => {
+          let width = img.width, height = img.height;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+
+          let quality = 0.85;
+          let dataUrl = canvas.toDataURL('image/webp', quality);
+          // Tamaño real del byte stream ~= 3/4 del largo del base64 — se baja
+          // la calidad hasta caber en 512KB, nunca se manda el original.
+          while (dataUrl.length * 0.75 > MAX_REPORT_PHOTO_BYTES && quality > 0.1) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL('image/webp', quality);
+          }
+          resolve({ base64Data: dataUrl.split(',')[1], sizeBytes: Math.round(dataUrl.length * 0.75) });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function reportToggle(order) {
+    const box = document.createElement('div');
+    box.className = 'px-4 pb-2.5 -mt-1';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'font-label-sm text-[11px] font-bold text-primary';
+    btn.textContent = 'Reportar un problema';
+    box.appendChild(btn);
+
+    let formBuilt = false;
+    let formEl = null;
+
+    btn.addEventListener('click', () => {
+      if (!formBuilt) {
+        formEl = reportForm(order, () => {
+          btn.remove();
+          formEl.remove();
+          const done = document.createElement('p');
+          done.className = 'font-label-sm text-[11px] font-bold text-tertiary';
+          done.textContent = '✓ Reporte enviado — gracias por avisarnos.';
+          box.appendChild(done);
+        });
+        box.appendChild(formEl);
+        formBuilt = true;
+      }
+      const open = formEl.classList.toggle('hidden');
+      btn.textContent = formEl.classList.contains('hidden') ? 'Reportar un problema' : 'Ocultar';
+    });
+
+    return box;
+  }
+
+  function reportForm(order, onSuccess) {
+    const form = document.createElement('div');
+    form.className = 'hidden mt-2 bg-surface-container-low rounded-xl p-3 flex flex-col gap-2.5';
+
+    const chipsWrap = document.createElement('div');
+    chipsWrap.className = 'flex flex-wrap gap-1.5';
+    let selectedReason = REPORT_REASONS[0];
+    REPORT_REASONS.forEach((label, i) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'font-label-sm text-[11px] font-bold px-2.5 py-1 rounded-full border ' +
+        (i === 0 ? 'bg-primary border-primary text-on-primary' : 'bg-surface-container-lowest border-outline-variant text-on-surface-variant');
+      chip.textContent = label;
+      chip.addEventListener('click', () => {
+        selectedReason = label;
+        Array.from(chipsWrap.children).forEach((c) => {
+          c.className = 'font-label-sm text-[11px] font-bold px-2.5 py-1 rounded-full border bg-surface-container-lowest border-outline-variant text-on-surface-variant';
+        });
+        chip.className = 'font-label-sm text-[11px] font-bold px-2.5 py-1 rounded-full border bg-primary border-primary text-on-primary';
+      });
+      chipsWrap.appendChild(chip);
+    });
+    form.appendChild(chipsWrap);
+
+    const textarea = document.createElement('textarea');
+    textarea.placeholder = 'Cuéntanos qué pasó…';
+    textarea.className = 'w-full min-h-[56px] rounded-lg border border-outline-variant bg-surface-container-lowest p-2 font-body-sm text-[12.5px] text-on-surface';
+    form.appendChild(textarea);
+
+    const dropZone = document.createElement('div');
+    dropZone.className = 'border-2 border-dashed border-outline-variant rounded-lg p-3 text-center font-label-sm text-[11px] text-on-surface-variant cursor-pointer';
+    dropZone.textContent = '📷 Toca para agregar fotos — se comprimen a WebP (máx. 512KB c/u)';
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.multiple = true;
+    fileInput.className = 'hidden';
+    form.appendChild(dropZone);
+    form.appendChild(fileInput);
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    const photoGrid = document.createElement('div');
+    photoGrid.className = 'flex gap-2 flex-wrap';
+    form.appendChild(photoGrid);
+
+    const compressedPhotos = [];
+
+    fileInput.addEventListener('change', () => {
+      Array.from(fileInput.files).forEach((file) => {
+        if (!file.type.startsWith('image/')) return;
+        if (compressedPhotos.length >= MAX_REPORT_PHOTOS) {
+          window.LTA_TOAST.show('Máximo ' + MAX_REPORT_PHOTOS + ' fotos por reporte.', 'error');
+          return;
+        }
+        const thumb = document.createElement('div');
+        thumb.className = 'w-14 h-14 rounded-lg overflow-hidden relative bg-surface-container shrink-0';
+        thumb.innerHTML = '<span class="absolute inset-0 flex items-center justify-center font-label-sm text-[9px] text-on-surface-variant">comprimiendo…</span>';
+        photoGrid.appendChild(thumb);
+
+        compressToWebpBase64_(file, 1600).then(({ base64Data, sizeBytes }) => {
+          compressedPhotos.push({ base64Data, mimeType: 'image/webp' });
+          const kb = Math.round(sizeBytes / 1024);
+          thumb.innerHTML =
+            '<img src="data:image/webp;base64,' + base64Data + '" class="w-full h-full object-cover" alt="">' +
+            '<span class="absolute bottom-0 left-0 right-0 bg-black/60 text-white font-label-sm text-[8px] text-center py-0.5">WebP · ' + kb + 'KB</span>';
+        }).catch((err) => {
+          thumb.remove();
+          window.LTA_TOAST.show('No se pudo procesar esa foto: ' + err.message, 'error');
+        });
+      });
+      fileInput.value = '';
+    });
+
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'button';
+    submitBtn.className = 'min-h-[40px] rounded-lg bg-primary text-on-primary font-label-md text-label-md font-bold';
+    submitBtn.textContent = 'Enviar reporte';
+    form.appendChild(submitBtn);
+
+    submitBtn.addEventListener('click', async () => {
+      if (selectedReason === 'Otro' && !textarea.value.trim()) {
+        window.LTA_TOAST.show('Cuéntanos un poco más en "Otro".', 'error');
+        return;
+      }
+      const reason = selectedReason + (textarea.value.trim() ? ' — ' + textarea.value.trim() : '');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Enviando…';
+      try {
+        const token = localStorage.getItem('lta_id_token');
+        await window.LTA_API.callAction('client.incidentReport', {
+          order_id: order.order_id,
+          reason: reason,
+          photos: compressedPhotos
+        }, token);
+        window.LTA_TOAST.show('Reporte enviado — gracias por avisarnos.');
+        onSuccess();
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Enviar reporte';
+        window.LTA_TOAST.show('Error: ' + err.message, 'error');
+      }
+    });
+
+    return form;
   }
 
   function renderOrders(orders) {

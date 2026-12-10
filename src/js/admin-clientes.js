@@ -77,12 +77,8 @@
       '  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold ' +
       (client.marketing_opt_in ? 'bg-tertiary-fixed text-on-tertiary-fixed' : 'bg-surface-container-high text-on-surface-variant') + '">' +
       (client.marketing_opt_in ? 'Acepta mensajes' : 'No acepta mensajes') + '</span></div>' +
-      '<div class="mb-4"><h3 class="font-label-sm text-[10.5px] uppercase tracking-wide text-on-surface-variant mb-1">Promoción</h3>' +
-      (Number(client.promo_free_delivery_credits || 0) > 0
-        ? '  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold bg-primary-fixed text-on-primary-fixed-variant">' +
-          client.promo_free_delivery_credits + (client.promo_free_delivery_credits === 1 ? ' envío gratis disponible' : ' envíos gratis disponibles') + '</span>'
-        : '  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold bg-surface-container-high text-on-surface-variant">Sin promoción disponible</span>') +
-      '  <p class="font-label-sm text-[10px] text-on-surface-variant mt-1">' + (client.promo_consecutive_orders || 0) + ' pedidos entregados seguidos en su racha actual</p>' +
+      '<div class="mb-4"><h3 class="font-label-sm text-[10.5px] uppercase tracking-wide text-on-surface-variant mb-1.5">Tarjeta de sellos</h3>' +
+      renderPromoStamps(client) +
       '</div>' +
       '<div><h3 class="font-label-sm text-[10.5px] uppercase tracking-wide text-on-surface-variant mb-1.5">Últimos pedidos</h3>' +
       '  <div id="client-orders" class="flex flex-col gap-1.5"><p class="font-body-sm text-body-sm text-on-surface-variant">Cargando…</p></div></div>';
@@ -107,6 +103,37 @@
       const ordersEl = document.getElementById('client-orders');
       if (ordersEl) ordersEl.innerHTML = '<p class="font-body-sm text-body-sm text-error">No se pudo cargar el historial.</p>';
     }
+  }
+
+  /** Mismos sellos visuales que ve el cliente en /cuenta/perfil/ — el admin ve lo mismo, no una interpretación en texto aparte. */
+  function renderPromoStamps(client) {
+    const threshold = Number(document.getElementById('promo-threshold').value) || 3;
+    const credits = Number(client.promo_free_delivery_credits || 0);
+    const consecutive = Number(client.promo_consecutive_orders || 0);
+    const progressInCycle = consecutive % threshold;
+
+    let stamps = '<div class="flex gap-1.5 mb-2">';
+    for (let i = 0; i < threshold; i++) {
+      if (i < progressInCycle) {
+        stamps += '<div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0" style="background:#006d30;">' +
+          '<svg class="w-3.5 h-3.5" style="color:#8bed9d" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-check"/></svg></div>';
+      } else if (i === progressInCycle) {
+        stamps += '<div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0" style="border:2px dashed #93000b;background:#ffdad633;">' +
+          '<svg class="w-3.5 h-3.5" style="color:#93000b" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-navigation"/></svg></div>';
+      } else {
+        stamps += '<div class="w-7 h-7 rounded-full shrink-0" style="border:2px dashed #e4beb9;"></div>';
+      }
+    }
+    stamps += '</div>';
+
+    const chip = credits > 0
+      ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold bg-primary-fixed text-on-primary-fixed-variant">' +
+        credits + (credits === 1 ? ' envío gratis disponible' : ' envíos gratis disponibles') + '</span>'
+      : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold bg-surface-container-high text-on-surface-variant">Sin envío gratis disponible</span>';
+
+    const progressText = consecutive + (consecutive === 1 ? ' pedido entregado seguido en su racha actual.' : ' pedidos entregados seguidos en su racha actual.');
+
+    return stamps + chip + '<p class="font-label-sm text-[10px] text-on-surface-variant mt-1">' + progressText + '</p>';
   }
 
   function applyFilter(query) {

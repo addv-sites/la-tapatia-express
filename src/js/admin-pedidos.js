@@ -19,7 +19,7 @@
     const items = parseItems(order);
     const summary = items.map((it) => it.quantity + 'x ' + it.name).join(', ');
     const card = document.createElement('div');
-    card.className = 'bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-2';
+    card.className = 'bg-[#eef3f6] rounded-xl p-4 shadow-sm flex flex-col gap-2';
     card.innerHTML =
       '<div class="rounded-lg border-l-4 border-tertiary bg-tertiary-container/10 p-2.5 flex flex-col gap-1.5">' +
       '  <span class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-tertiary">Cliente</span>' +
@@ -34,6 +34,12 @@
       '    <a href="https://wa.me/' + String(order.customer_phone).replace(/\D/g, '') + '" target="_blank" rel="noopener" aria-label="Escribir al cliente por WhatsApp" class="text-whatsapp-green"><svg class="w-5 h-5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-whatsapp"/></svg></a>' +
       '  </div>' +
       '</div>' +
+      (order.promo_applied
+        ? '<div class="rounded-lg bg-tertiary text-on-tertiary px-3 py-2 flex items-center gap-2 font-label-sm text-label-sm font-bold">' +
+          '  <svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-cake"/></svg>' +
+          '  Envío de cortesía — lo paga el negocio, no el cliente' +
+          '</div>'
+        : '') +
       '<div class="flex items-center gap-2 pt-2 action-slot"></div>';
 
     const actionSlot = card.querySelector('.action-slot');

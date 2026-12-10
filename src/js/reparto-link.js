@@ -77,6 +77,10 @@
     // comisión configurada, se muestra solo el cobro (comportamiento previo).
     document.getElementById('money-card').classList.remove('hidden');
     document.getElementById('money-card').classList.add('flex');
+    if (order.promo_applied) {
+      document.getElementById('courtesy-banner').classList.remove('hidden');
+      document.getElementById('courtesy-banner').classList.add('flex');
+    }
     document.getElementById('charge-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
     if (order.cash_denomination) {
       const change = Number(order.cash_denomination) - Number(order.total);

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pagos a repartidor — La Tapatía Express</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="../../css/site.css">
+<script defer src="../../src/config/site.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="bg-crema-bg text-on-surface font-body-md antialiased min-h-screen">
+
+<header class="fixed top-0 left-0 right-0 h-16 bg-surface/90 backdrop-blur-xl shadow-sm z-50 flex items-center justify-between gap-2 px-3 sm:px-6">
+  <div class="flex items-center gap-2 min-w-0">
+    <a href="../" class="flex items-center gap-1 shrink-0 font-label-md text-label-md text-on-surface-variant hover:text-primary">
+      <svg class="w-4 h-4 shrink-0" aria-hidden="true" style="transform:rotate(180deg)"><use href="../../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <span class="hidden sm:inline">Panel</span>
+    </a>
+    <span class="text-outline-variant shrink-0 hidden sm:inline">/</span>
+    <span class="font-headline-sm text-headline-sm text-primary truncate">Pagos a repartidor</span>
+  </div>
+  <button id="btn-signout-header" class="font-label-md text-label-md text-on-surface-variant hover:text-error whitespace-nowrap">Salir</button>
+</header>
+
+<main class="pt-16 min-h-screen">
+  <div id="auth-gate" class="min-h-[70vh] flex items-center justify-center"></div>
+
+  <div id="admin-content" class="hidden max-w-3xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4">
+    <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex items-start gap-3">
+      <svg class="w-5 h-5 text-tertiary shrink-0 mt-0.5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-cake"/></svg>
+      <p class="font-body-sm text-[12.5px] text-on-surface-variant">
+        Cuando un pedido usa un crédito de la tarjeta de sellos, el cliente no paga el envío — pero a quien entregó sí se le debe su comisión. Aquí se lleva el control de qué envíos de cortesía ya se liquidaron y cuáles siguen pendientes.
+      </p>
+    </div>
+
+    <div class="bg-primary text-on-primary rounded-2xl p-4 shadow-md flex items-center justify-between gap-3">
+      <div>
+        <p class="font-label-sm text-[10px] uppercase tracking-wide opacity-80">Pendiente de pagar en total</p>
+        <p class="font-headline-md text-headline-md font-bold" id="grand-total">$0 MXN</p>
+      </div>
+      <span class="font-label-sm text-label-sm font-bold bg-white/15 px-3 py-1.5 rounded-full" id="grand-count">0 envíos</span>
+    </div>
+
+    <div id="driver-groups" class="flex flex-col gap-3"></div>
+    <p id="empty-state" class="hidden text-center font-body-sm text-body-sm text-on-surface-variant py-10">No hay envíos de cortesía registrados todavía.</p>
+  </div>
+</main>
+
+<script src="../../src/js/api.js"></script>
+<script src="../../src/js/auth.js"></script>
+<script src="../../src/js/auth-gate.js"></script>
+<script src="../../src/js/catalog.js"></script>
+<script src="../../src/js/toast.js"></script>
+<script src="../../src/js/html-escape.js"></script>
+<script src="../../src/js/admin-pagos-repartidor.js"></script>
+</body>
+</html>

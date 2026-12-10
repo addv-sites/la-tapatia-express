@@ -57,9 +57,12 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | `catalog.create` | POST | STAFF | Da de alta un platillo nuevo (`name`, `category_id`, `category`, `price`, opcional `short_description`/`description`/`image`). Genera `product_id` slug desde el nombre (agrega sufijo `-2`, `-3`... si ya existe), `requiresValidation: true` |
 | `catalog.uploadPhoto` | POST | STAFF | Sube una foto (`payload.base64Data`, máx 3MB decodificado, jpeg/png/webp) a Drive en `laTapatia/imagenes/catalogo/` (crea la ruta si falta), la hace pública por link, y actualiza la columna `image` de `CATALOGO` |
 | `order.list` | POST | STAFF | Lista pedidos (opcionalmente filtrada por `status`) para el gestor/KDS — se llama por polling cada 10-15s |
+| `driverPayments.list` | POST | STAFF | Pedidos con `promo_applied=true` ya entregados — para `/admin/pagos-repartidor/`. Un `driver_id` vacío significa que se entregó por link sin repartidor dado de alta en `DRIVERS`; el frontend lo agrupa aparte |
+| `order.driverPaymentUpdate` | POST | STAFF | Marca `driver_payment_status` (`pendiente`/`pagado`) de un envío de cortesía puntual |
 | `client.upsertProfile` | POST | Cliente (su propio email) | Crea/actualiza `CLIENTES`, guarda dirección/teléfono |
 | `client.optInMarketing` | POST | Cliente | Guarda consentimiento explícito (LFPDPPP) |
 | `incident.report` | POST | DRIVERS | Escribe en hoja `INCIDENCIAS` |
+| `client.incidentReport` | POST | Cliente (su propio email, valida que el pedido sea suyo) | Reporte de un problema sobre un pedido puntual, con hasta 4 fotos (`payload.photos`, WebP ≤512KB cada una — el navegador del cliente comprime antes de mandar; el servidor repite el límite) |
 | `analytics.read` | POST | ADDV (`@addv.mx`) | Agregados geoespaciales/CRM ya calculados server-side (KPIs, por zona, top clientes, demanda por hora, puntos de mapa) — nunca manda el histórico crudo completo al cliente. `payload.range`: `today` / `week` / `30d` (default) / `all` (sin filtro de fecha, para ver el histórico completo desde el primer pedido) |
 | `campaign.sendEmail` | POST | STAFF o ADDV | Envío vía `MailApp`/`GmailApp` (cuota gratuita de la cuenta) |
 | `geo.search` | GET/POST | ninguna | Forward geocoding con hasta 5 resultados (`label`, `lat`, `lng`, `cp`, `colonia`, `precise`), usado en vivo por la barra de búsqueda del mapa de checkout — distinto de `order.create`, que solo geocodifica 1 resultado al confirmar |
@@ -72,7 +75,7 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 `product_id, category_id, category, name, short_description, description, price, image, active, featured, sort_order, tags, options, extras, branch_id, requiresValidation`
 
 ### `PEDIDOS`
-`order_id (folio #TA-0001), created_at, customer_name, customer_phone, customer_email (opcional), items (JSON con snapshot de precio), subtotal, delivery_fee, total, notes, order_type (pickup|delivery|mostrador), delivery_address, delivery_zone (Z1|Z2|Z3), delivery_lat, delivery_lng (geocodificados una sola vez al crear el pedido, usados por el mapa de calor de analítica), cash_denomination (opcional), branch_id, status, driver_id (opcional), driver_lat, driver_lng, driver_ping_at, source, whatsapp_sent, internal_notes, reject_reason (opcional, solo cuando status = rechazado)`
+`order_id (folio #TA-0001), created_at, customer_name, customer_phone, customer_email (opcional), items (JSON con snapshot de precio), subtotal, delivery_fee, total, notes, order_type (pickup|delivery|mostrador), delivery_address, delivery_zone (Z1|Z2|Z3), delivery_lat, delivery_lng (geocodificados una sola vez al crear el pedido, usados por el mapa de calor de analítica), cash_denomination (opcional), branch_id, status, driver_id (opcional), driver_lat, driver_lng, driver_ping_at, source, whatsapp_sent, internal_notes, reject_reason (opcional, solo cuando status = rechazado), promo_applied (bool, true si el envío de este pedido se cubrió con un crédito de la tarjeta de sellos), driver_payment_status ('' | pendiente | pagado — solo aplica cuando promo_applied=true: el negocio, no el cliente, le debe la comisión a quien entregó)`
 
 Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto → entregado`, ramas `cancelado` / `abandonado` / `rechazado`.
 
@@ -92,7 +95,7 @@ Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto 
 `timestamp, actor_email, action, entity, entity_id, before, after`
 
 ### `INCIDENCIAS`
-`timestamp, order_id, driver_email, reason, resolved`
+`timestamp, order_id, driver_email (vacío si lo reportó el cliente), reason, resolved, reporter_type (driver|cliente), reporter_email, photos (JSON array de URLs, vacío si no aplica)`
 
 ## Geocodificación
 

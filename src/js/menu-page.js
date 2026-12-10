@@ -278,9 +278,21 @@
         feeValue.textContent = 'Fuera de zona de cobertura';
         externalNote.classList.add('hidden');
       } else {
-        currentDeliveryFee = Number(data.cost) || 0;
-        feeValue.textContent = window.LTA_CATALOG.formatPrice(currentDeliveryFee) + ' (' + data.distance_km + ' km)';
-        externalNote.classList.remove('hidden');
+        const realFee = Number(data.cost) || 0;
+        const hasFreeDeliveryCredit = Number((currentProfile || {}).promo_free_delivery_credits || 0) > 0;
+        if (hasFreeDeliveryCredit) {
+          // El crédito se aplica solo al confirmar (tryRedeemFreeDelivery_ en
+          // Code.gs) — aquí solo se anticipa el mismo resultado para que el
+          // cliente vea el ahorro antes de pagar, no después.
+          currentDeliveryFee = 0;
+          feeValue.innerHTML = '<span class="line-through opacity-60 mr-1">' + window.LTA_CATALOG.formatPrice(realFee) + '</span>' +
+            '<span class="text-tertiary font-bold">GRATIS 🎁</span>';
+          externalNote.classList.add('hidden');
+        } else {
+          currentDeliveryFee = realFee;
+          feeValue.textContent = window.LTA_CATALOG.formatPrice(currentDeliveryFee) + ' (' + data.distance_km + ' km)';
+          externalNote.classList.remove('hidden');
+        }
       }
     } catch (err) {
       currentDeliveryFee = 0;
@@ -489,6 +501,10 @@
   function applyProfile(profile) {
     if (!profile) return;
     currentProfile = profile;
+    // Si ya había una cotización de envío en pantalla, se repite ahora que
+    // se sabe si tiene crédito de envío gratis — para que el precio tachado
+    // aparezca aunque haya iniciado sesión después de elegir su dirección.
+    if (currentOrderType() === 'delivery') refreshDeliveryQuote();
     const nameEl = document.getElementById('field-name');
     const phoneEl = document.getElementById('field-phone');
     if (!nameEl.value && profile.name) nameEl.value = profile.name;

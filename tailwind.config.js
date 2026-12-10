@@ -11,6 +11,7 @@ module.exports = {
     './admin/pedidos/**/*.html',
     './admin/config-envio/**/*.html',
     './admin/clientes/**/*.html',
+    './admin/pagos-repartidor/**/*.html',
     './cuenta/rastreo/**/*.html',
     './cuenta/perfil/**/*.html',
     './cuenta/historial/**/*.html',
