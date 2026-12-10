@@ -1,17 +1,6 @@
 (function () {
   const TERMINAL_STATUSES = ['entregado', 'cancelado', 'abandonado', 'rechazado'];
-
-  const STATUS_META = {
-    pendiente:  { label: 'Pendiente',   badge: 'bg-surface-container-high text-on-surface-variant' },
-    confirmado: { label: 'Confirmado',  badge: 'bg-secondary-container text-on-secondary-container' },
-    en_cocina:  { label: 'En cocina',   badge: 'bg-secondary text-on-secondary' },
-    listo:      { label: 'Listo',       badge: 'bg-tertiary-container text-on-tertiary-container' },
-    en_reparto: { label: 'En camino',   badge: 'bg-primary text-on-primary', pulse: true },
-    entregado:  { label: 'Entregado',   badge: 'bg-surface-container-high text-on-surface-variant' },
-    cancelado:  { label: 'Cancelado',   badge: 'bg-error-container text-on-error-container' },
-    abandonado: { label: 'Cancelado',   badge: 'bg-error-container text-on-error-container' },
-    rechazado:  { label: 'No aceptado', badge: 'bg-error-container text-on-error-container' }
-  };
+  const CANCEL_LABEL = { cancelado: 'Cancelado', abandonado: 'Cancelado', rechazado: 'No aceptado' };
 
   function parseItems(order) {
     try { return JSON.parse(order.items || '[]'); } catch (e) { return []; }
@@ -35,40 +24,56 @@
     return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ' · ' + time;
   }
 
-  function statusBadge(status) {
-    const meta = STATUS_META[status] || { label: status, badge: 'bg-surface-container-high text-on-surface-variant' };
-    return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-label-sm text-[11px] font-bold shrink-0 ' + meta.badge + '">' +
-      (meta.pulse ? '<span class="w-1.5 h-1.5 rounded-full bg-on-primary animate-pulse"></span>' : '') +
-      escapeHtml(meta.label) + '</span>';
+  // Línea de estado del pedido en curso — "listo" significa cosas distintas
+  // para pickup (recoger en sucursal) que para domicilio (sale a reparto).
+  function statusLine(order) {
+    switch (order.status) {
+      case 'pendiente': return 'Pendiente de confirmar';
+      case 'confirmado': return 'Confirmado, va a cocina';
+      case 'en_cocina': return '👨‍🍳 En cocina';
+      case 'listo': return order.order_type === 'pickup' ? '📦 Listo para recoger' : '✅ Listo, sale a reparto';
+      case 'en_reparto': return '🛵 Va en camino';
+      default: return order.status;
+    }
   }
 
-  function orderCard(order, opts) {
-    opts = opts || {};
+  function heroCard(order) {
     const items = parseItems(order);
     const itemsText = items.map((it) => it.quantity + 'x ' + escapeHtml(it.name)).join(', ');
     const card = document.createElement('a');
     card.href = '../rastreo/?folio=' + encodeURIComponent(order.order_id) + '&tel=' + encodeURIComponent(order.customer_phone);
     card.dataset.orderId = order.order_id;
-    card.className = 'block bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-1.5' +
-      (opts.active ? ' border-l-4 border-primary' : '');
+    card.className = 'block rounded-2xl p-4 shadow-md flex flex-col gap-2';
+    card.style.background = 'linear-gradient(135deg, #b91c1c, #93000b)';
     card.innerHTML =
-      '<div class="flex items-center justify-between gap-2">' +
-      '  <span class="font-headline-sm text-headline-sm text-primary">' + escapeHtml(order.order_id) + '</span>' +
-      '  <span class="font-price-md text-price-md text-on-surface shrink-0">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>' +
+      '<div class="flex items-center gap-1.5">' +
+      '  <span class="w-2 h-2 rounded-full bg-tertiary-fixed animate-pulse"></span>' +
+      '  <span class="font-label-sm text-label-sm font-bold text-primary-fixed uppercase tracking-wider">Pedido en curso</span>' +
       '</div>' +
-      '<p class="font-body-sm text-body-sm text-on-surface-variant truncate">' + itemsText + '</p>' +
-      '<div class="flex items-center justify-between gap-2 mt-0.5">' +
-      '  <span class="font-label-sm text-label-sm text-on-surface-variant">' + humanizeDate(order.created_at) + '</span>' +
-      statusBadge(order.status) +
-      '</div>';
+      '<div class="flex items-center justify-between gap-2">' +
+      '  <span class="font-headline-sm text-headline-sm text-on-primary">' + escapeHtml(order.order_id) + '</span>' +
+      '  <span class="font-price-md text-price-md text-on-primary shrink-0">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>' +
+      '</div>' +
+      '<p class="font-headline-sm text-headline-sm text-on-primary">' + statusLine(order) + '</p>' +
+      '<p class="font-body-sm text-body-sm text-primary-fixed truncate">' + itemsText + '</p>' +
+      '<span class="self-start mt-1 px-3.5 py-1.5 rounded-full bg-on-primary text-primary font-label-sm text-label-sm font-bold">Ver detalles →</span>';
     return card;
   }
 
-  function sectionHeader(text) {
-    const h = document.createElement('p');
-    h.className = 'font-label-sm text-label-sm font-bold text-on-surface-variant uppercase tracking-wider mt-1 first:mt-0';
-    h.textContent = text;
-    return h;
+  function pastRow(order) {
+    const row = document.createElement('a');
+    row.href = '../rastreo/?folio=' + encodeURIComponent(order.order_id) + '&tel=' + encodeURIComponent(order.customer_phone);
+    row.dataset.orderId = order.order_id;
+    row.className = 'flex items-center justify-between gap-2 px-4 py-3 border-t border-surface-container-low first:border-t-0';
+    const cancelLabel = CANCEL_LABEL[order.status];
+    row.innerHTML =
+      '<div class="min-w-0 flex flex-col">' +
+      '  <span class="font-headline-sm text-headline-sm text-on-surface-variant">' + escapeHtml(order.order_id) + '</span>' +
+      '  <span class="font-label-sm text-label-sm text-on-surface-variant">' + humanizeDate(order.created_at) +
+           (cancelLabel ? ' · <span class="text-error font-bold">' + cancelLabel + '</span>' : '') + '</span>' +
+      '</div>' +
+      '<span class="font-price-md text-price-md text-on-surface shrink-0">' + window.LTA_CATALOG.formatPrice(order.total) + '</span>';
+    return row;
   }
 
   function renderOrders(orders) {
@@ -85,13 +90,29 @@
     const active = sorted.filter((o) => !TERMINAL_STATUSES.includes(o.status));
     const past = sorted.filter((o) => TERMINAL_STATUSES.includes(o.status));
 
-    if (active.length) {
-      list.appendChild(sectionHeader(active.length > 1 ? 'Pedidos activos' : 'Pedido activo'));
-      active.forEach((order) => list.appendChild(orderCard(order, { active: true })));
-    }
+    active.forEach((order) => list.appendChild(heroCard(order)));
+
     if (past.length) {
-      list.appendChild(sectionHeader('Pedidos anteriores'));
-      past.forEach((order) => list.appendChild(orderCard(order)));
+      if (active.length) {
+        // Con pedido en curso, lo anterior se pliega — no compite con el
+        // héroe por atención, pero sigue a un toque de distancia.
+        const details = document.createElement('details');
+        details.open = true;
+        details.className = 'rounded-2xl bg-surface-container-lowest shadow-sm overflow-hidden';
+        details.innerHTML =
+          '<summary class="list-none flex items-center justify-between px-4 py-3 font-label-md text-label-md font-bold text-on-surface-variant cursor-pointer">' +
+          '  <span>Pedidos anteriores (' + past.length + ')</span>' +
+          '  <svg class="w-4 h-4 transition-transform open:rotate-180" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-chevron-down"/></svg>' +
+          '</summary>';
+        past.forEach((order) => details.appendChild(pastRow(order)));
+        list.appendChild(details);
+      } else {
+        // Sin pedido en curso no hay nada que "proteger" — se muestra plano.
+        const flat = document.createElement('div');
+        flat.className = 'rounded-2xl bg-surface-container-lowest shadow-sm overflow-hidden';
+        past.forEach((order) => flat.appendChild(pastRow(order)));
+        list.appendChild(flat);
+      }
     }
 
     // Si llegaron desde la notificación de la campana, resalta y centra
@@ -100,6 +121,8 @@
     if (highlight) {
       const target = list.querySelector('[data-order-id="' + CSS.escape(highlight) + '"]');
       if (target) {
+        const details = target.closest('details');
+        if (details) details.open = true;
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         target.classList.add('order-card-highlight');
         setTimeout(() => target.classList.remove('order-card-highlight'), 2600);
