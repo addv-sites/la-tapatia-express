@@ -51,7 +51,27 @@
 
     <div id="result-steps" class="relative bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex flex-col gap-4"></div>
 
-    <div id="result-items" class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex flex-col gap-1"></div>
+    <div class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden">
+      <div id="result-items" class="p-4 flex flex-col gap-1"></div>
+      <button id="price-details-toggle" type="button" class="w-full flex items-center justify-between px-4 py-3 border-t border-surface-container-low font-label-md text-label-md font-bold text-primary">
+        <span>Ver detalles de precio</span>
+        <svg id="price-details-chevron" class="w-4 h-4 transition-transform" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-chevron-down"/></svg>
+      </button>
+      <div id="price-details" class="hidden flex-col gap-1.5 px-4 pb-4 pt-1 font-body-sm text-body-sm">
+        <div class="flex justify-between text-on-surface-variant">
+          <span>Subtotal (comida)</span>
+          <span id="price-details-subtotal"></span>
+        </div>
+        <div class="flex justify-between text-on-surface-variant">
+          <span id="price-details-delivery-label">Envío</span>
+          <span id="price-details-delivery"></span>
+        </div>
+        <div class="flex justify-between pt-1.5 mt-0.5 border-t border-surface-container-low font-bold text-on-surface">
+          <span>Total</span>
+          <span id="price-details-total"></span>
+        </div>
+      </div>
+    </div>
 
     <a id="result-whatsapp" href="#" target="_blank" rel="noopener" class="min-h-[48px] rounded-xl bg-whatsapp-green text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-md">
       Chatear por WhatsApp

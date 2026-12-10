@@ -36,7 +36,7 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | `config.read` | GET | ninguna | Config pública (tarifas de envío por zona, `delivery_enabled`, mensajes) |
 | `config.update` | POST | STAFF | Actualiza cualquier campo de la fila única de CONFIG (tarifas por zona, comisión repartidor, etc.) |
 | `order.create` | POST | ninguna (cliente puede ser invitado) | Crea fila `pendiente` en `PEDIDOS`, regresa folio |
-| `order.updateStatus` | POST | STAFF o DRIVERS | Avanza status del pedido |
+| `order.updateStatus` | POST | STAFF o DRIVERS | Avanza status del pedido. `status: 'rechazado'` (admin rechaza un pendiente, botón "Rechazar") acepta además `payload.reject_reason` (`saturados`/`por_cerrar`/`agotado`/`otro`, elegido por el staff — nunca inventado) que se guarda en `PEDIDOS.reject_reason` y arma el mensaje de la campana del cliente |
 | `driver.myOrders` | POST | DRIVERS (filtra por su propio email como `driver_id`) | Pedidos activos asignados a este repartidor (`listo`/`en_reparto`) |
 | `driver.myDeliveries` | POST | DRIVERS | Entregas completadas por este repartidor (historial + base de ganancias) |
 | `order.delete` | POST | STAFF | Borra un pedido `pendiente`/`abandonado` no concretado |
@@ -72,9 +72,9 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 `product_id, category_id, category, name, short_description, description, price, image, active, featured, sort_order, tags, options, extras, branch_id, requiresValidation`
 
 ### `PEDIDOS`
-`order_id (folio #TA-0001), created_at, customer_name, customer_phone, customer_email (opcional), items (JSON con snapshot de precio), subtotal, delivery_fee, total, notes, order_type (pickup|delivery|mostrador), delivery_address, delivery_zone (Z1|Z2|Z3), delivery_lat, delivery_lng (geocodificados una sola vez al crear el pedido, usados por el mapa de calor de analítica), cash_denomination (opcional), branch_id, status, driver_id (opcional), driver_lat, driver_lng, driver_ping_at, source, whatsapp_sent, internal_notes`
+`order_id (folio #TA-0001), created_at, customer_name, customer_phone, customer_email (opcional), items (JSON con snapshot de precio), subtotal, delivery_fee, total, notes, order_type (pickup|delivery|mostrador), delivery_address, delivery_zone (Z1|Z2|Z3), delivery_lat, delivery_lng (geocodificados una sola vez al crear el pedido, usados por el mapa de calor de analítica), cash_denomination (opcional), branch_id, status, driver_id (opcional), driver_lat, driver_lng, driver_ping_at, source, whatsapp_sent, internal_notes, reject_reason (opcional, solo cuando status = rechazado)`
 
-Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto → entregado`, ramas `cancelado` / `abandonado`.
+Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto → entregado`, ramas `cancelado` / `abandonado` / `rechazado`.
 
 ### `SUCURSALES`
 `branch_id, name, address, phone, whatsapp, google_maps_url, active, latitude, longitude, schedule`

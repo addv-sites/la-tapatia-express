@@ -19,12 +19,37 @@
     en_reparto: 'En camino',
     entregado: 'Entregado',
     cancelado: 'Cancelado',
-    abandonado: 'Cancelado'
+    abandonado: 'Cancelado',
+    rechazado: 'No se pudo aceptar'
+  };
+
+  /**
+   * Copy del motivo real que eligió el staff al rechazar (nunca un texto
+   * inventado) — urgencia + reassurance + invitación a reintentar.
+   */
+  const REJECT_REASON_COPY = {
+    saturados: 'Ahorita estamos a tope en cocina 😔 — no te quedes con el antojo, vuelve a intentar tu pedido en unos minutos.',
+    por_cerrar: 'Ya estamos por cerrar por hoy 🕗 — te esperamos mañana a primera hora, guardamos tu antojo.',
+    agotado: 'Se nos agotó un producto justo ahora — arma de nuevo tu pedido, seguro encuentras algo igual de rico.',
+    otro: 'Inténtalo de nuevo en unos minutos o escríbenos por WhatsApp — con gusto te atendemos.'
   };
 
   let notifications = [];
   let unreadCount = 0;
   let pollTimer = null;
+
+  // El script se incluye con distinta profundidad relativa según la página
+  // (src/js/... en la raíz, ../../src/js/... en cuenta/*) — se deriva el
+  // prefijo hacia la raíz del propio src del script, nunca a mano.
+  function rootPrefix_() {
+    const scripts = document.getElementsByTagName('script');
+    for (let i = 0; i < scripts.length; i++) {
+      const src = scripts[i].getAttribute('src') || '';
+      const idx = src.indexOf('src/js/order-notifications.js');
+      if (idx !== -1) return src.slice(0, idx);
+    }
+    return '';
+  }
 
   function readSeen() {
     try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) { return {}; }
@@ -79,12 +104,13 @@
       list.innerHTML = '<div class="p-6 text-center font-body-sm text-body-sm text-on-surface-variant">Sin novedades por ahora.</div>';
       return;
     }
-    list.innerHTML = notifications.map((n) =>
-      '<div class="flex gap-2.5 p-3 border-t border-surface-container-low first:border-t-0">' +
-      '  <span class="w-2 h-2 rounded-full bg-tertiary shrink-0 mt-1.5"></span>' +
+    list.innerHTML = notifications.map((n, i) =>
+      '<div data-notif-index="' + i + '" class="flex gap-2.5 p-3 border-t border-surface-container-low first:border-t-0' +
+      (n.orderId ? ' cursor-pointer hover:bg-surface-container-low transition-colors' : '') + '">' +
+      '  <span class="w-2 h-2 rounded-full ' + (n.urgent ? 'bg-error' : 'bg-tertiary') + ' shrink-0 mt-1.5"></span>' +
       '  <div class="min-w-0">' +
       '    <p class="font-label-sm text-label-sm font-bold text-on-surface">' + n.title + '</p>' +
-      '    <p class="font-label-sm text-[10.5px] text-on-surface-variant mt-0.5">' + n.when + '</p>' +
+      '    <p class="font-label-sm text-[10.5px] text-on-surface-variant mt-0.5">' + (n.subtitle || n.when) + '</p>' +
       '  </div>' +
       '</div>'
     ).join('');
@@ -98,8 +124,9 @@
     badge.classList.toggle('flex', unreadCount > 0);
   }
 
-  function pushNotification_(title) {
-    notifications.unshift({ title, when: 'hace un momento' });
+  function pushNotification_(title, opts) {
+    opts = opts || {};
+    notifications.unshift({ title, when: 'hace un momento', subtitle: opts.subtitle, urgent: !!opts.urgent, orderId: opts.orderId });
     notifications = notifications.slice(0, MAX_NOTIFS);
     unreadCount++;
     updateBadge();
@@ -113,9 +140,14 @@
     try { if ('vibrate' in navigator) navigator.vibrate([400, 150, 400]); } catch (e) {}
   }
 
-  function addNotification(orderId, status) {
+  function addNotification(orderId, status, rejectReason) {
+    if (status === 'rechazado') {
+      const subtitle = REJECT_REASON_COPY[rejectReason] || REJECT_REASON_COPY.otro;
+      pushNotification_('Pedido ' + orderId + ' no se pudo aceptar 😔', { subtitle, urgent: true, orderId });
+      return;
+    }
     const label = status === 'en_reparto' ? 'Tu pedido va en camino 🛵' : (STATUS_LABELS[status] || status);
-    pushNotification_('Pedido ' + orderId + ' — ' + label);
+    pushNotification_('Pedido ' + orderId + ' — ' + label, { orderId });
   }
 
   function addPromoNotification() {
@@ -135,7 +167,7 @@
     orders.forEach((o) => {
       const prev = seen[o.order_id];
       if (prev !== undefined && prev !== o.status) {
-        addNotification(o.order_id, o.status);
+        addNotification(o.order_id, o.status, o.reject_reason);
       }
       if (prev !== o.status) { seen[o.order_id] = o.status; changed = true; }
     });
@@ -178,6 +210,12 @@
       if (panel && !panel.classList.contains('hidden') && !panel.classList.contains('opacity-0') && !bellWrap.contains(e.target)) {
         togglePanel();
       }
+    });
+    document.getElementById('bell-notif-list').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-notif-index]');
+      if (!row) return;
+      const n = notifications[Number(row.getAttribute('data-notif-index'))];
+      if (n && n.orderId) location.href = rootPrefix_() + 'cuenta/historial/?highlight=' + encodeURIComponent(n.orderId);
     });
 
     poll(token);

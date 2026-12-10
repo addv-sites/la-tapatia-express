@@ -558,10 +558,11 @@ function action_orderCreate_(payload, sessionId, idToken) {
     delivery_token_status: '',
     source: 'sitio',
     whatsapp_sent: false,
-    internal_notes: ''
+    internal_notes: '',
+    reject_reason: ''
   };
 
-  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes'];
+  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason'];
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
@@ -654,9 +655,12 @@ function action_orderUpdateStatus_(payload, user) {
     const statusCol = found.headers.indexOf('status') + 1;
     const before = found.row[statusCol - 1];
     sh.getRange(found.rowIndex, statusCol).setValue(payload.status);
+    if (payload.status === 'rechazado' && payload.reject_reason) {
+      sh.getRange(found.rowIndex, requireCol_(found.headers, 'reject_reason')).setValue(sanitizeSheetText_(payload.reject_reason));
+    }
     // El link de reparto (si lo hay) deja de funcionar en cuanto el pedido
     // termina su ciclo de entrega — es un acceso "mientras se entrega", no permanente.
-    if (payload.status === 'entregado' || payload.status === 'cancelado') {
+    if (payload.status === 'entregado' || payload.status === 'cancelado' || payload.status === 'rechazado') {
       const tokenStatusCol = found.headers.indexOf('delivery_token_status') + 1;
       if (tokenStatusCol > 0 && found.row[tokenStatusCol - 1]) {
         sh.getRange(found.rowIndex, tokenStatusCol).setValue('used');
@@ -688,7 +692,7 @@ function requireDeliveryToken_(orderId, token) {
   if (!storedToken || storedToken !== token || tokenStatus !== 'active') {
     throw new Error('Este link ya no está disponible.');
   }
-  if (orderStatus === 'entregado' || orderStatus === 'cancelado' || orderStatus === 'abandonado') {
+  if (orderStatus === 'entregado' || orderStatus === 'cancelado' || orderStatus === 'abandonado' || orderStatus === 'rechazado') {
     throw new Error('Este link ya no está disponible.');
   }
   return found;
@@ -912,6 +916,9 @@ function action_orderTrackingRead_(payload) {
       order_id: get('order_id'),
       status: get('status'),
       total: get('total'),
+      subtotal: get('subtotal'),
+      delivery_fee: get('delivery_fee'),
+      order_type: get('order_type'),
       items: get('items')
     }
   };
@@ -1283,7 +1290,7 @@ function action_clientAcceptTerms_(payload, user) {
  */
 function action_clientListAll_() {
   const clients = readSheetAsObjects_('CLIENTES');
-  const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.status !== 'cancelado' && o.status !== 'abandonado');
+  const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.status !== 'cancelado' && o.status !== 'abandonado' && o.status !== 'rechazado');
 
   const statsByEmail = {};
   orders.forEach((o) => {
@@ -1340,7 +1347,7 @@ function action_incidentReport_(payload, user) {
 }
 
 function action_analyticsRead_(payload) {
-  const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.status !== 'cancelado' && o.status !== 'abandonado');
+  const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.status !== 'cancelado' && o.status !== 'abandonado' && o.status !== 'rechazado');
   const clients = readSheetAsObjects_('CLIENTES');
   const range = (payload && payload.range) || '30d';
   const isAllTime = range === 'all';

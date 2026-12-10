@@ -107,6 +107,12 @@
       '<div class="flex justify-between font-body-sm text-body-sm text-on-surface-variant"><span>' + it.quantity + 'x ' + it.name + '</span></div>'
     ).join('');
 
+    const isPickup = order.order_type === 'pickup';
+    document.getElementById('price-details-subtotal').textContent = window.LTA_CATALOG.formatPrice(order.subtotal);
+    document.getElementById('price-details-delivery-label').textContent = isPickup ? 'Recoger en sucursal' : 'Envío';
+    document.getElementById('price-details-delivery').textContent = isPickup ? window.LTA_CATALOG.formatPrice(0) : window.LTA_CATALOG.formatPrice(order.delivery_fee);
+    document.getElementById('price-details-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
+
     const stepsEl = document.getElementById('result-steps');
     stepsEl.innerHTML =
       '<div class="rastreo-line-track absolute w-0.5 bg-surface-container-high" id="rastreo-line-track"></div>' +
@@ -193,6 +199,15 @@
     const params = new URLSearchParams(location.search);
     const folio = params.get('folio');
     const tel = params.get('tel');
+
+    document.getElementById('price-details-toggle').addEventListener('click', () => {
+      const panel = document.getElementById('price-details');
+      const chevron = document.getElementById('price-details-chevron');
+      const opening = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !opening);
+      panel.classList.toggle('flex', opening);
+      chevron.classList.toggle('rotate-180', opening);
+    });
 
     document.getElementById('lookup-form').addEventListener('submit', (e) => {
       e.preventDefault();

@@ -31,7 +31,7 @@ Todas comparten el mismo sistema de diseño (`*/DESIGN.md`, idénticos entre car
 
 ## Modelo de datos (hojas Google Sheets)
 
-`CATALOGO`, `PEDIDOS` (folio simple `#TA-0001`, status enum `pendiente→confirmado→en_cocina→listo→entregado` + `cancelado`/`abandonado`, snapshot de precio, `branch_id`, `cash_denomination` opcional), `SUCURSALES`, `CONFIG` (`delivery_enabled`, tarifas por zona Z1/Z2/Z3, `driver_fixed_commission`, mensajes, horarios), `STAFF`, `CLIENTES` (CRM, opt-in marketing), `DRIVERS`, `LOG` (auditoría), `INCIDENCIAS`.
+`CATALOGO`, `PEDIDOS` (folio simple `#TA-0001`, status enum `pendiente→confirmado→en_cocina→listo→entregado` + `cancelado`/`abandonado`/`rechazado` (rechazo del negocio antes de aceptar, con `reject_reason` configurable para el mensaje al cliente — nunca un motivo inventado), snapshot de precio, `branch_id`, `cash_denomination` opcional), `SUCURSALES`, `CONFIG` (`delivery_enabled`, tarifas por zona Z1/Z2/Z3, `driver_fixed_commission`, mensajes, horarios), `STAFF`, `CLIENTES` (CRM, opt-in marketing), `DRIVERS`, `LOG` (auditoría), `INCIDENCIAS`.
 
 ## Reglas duras heredadas de `buildClaude.md`/`stitch.md`/`seo.md`
 

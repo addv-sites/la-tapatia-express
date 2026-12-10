@@ -40,7 +40,7 @@
 
     if (order.status === 'pendiente') {
       actionSlot.appendChild(actionBtn('Aceptar', 'bg-tertiary text-on-tertiary', () => updateStatus(order.order_id, 'confirmado')));
-      actionSlot.appendChild(actionBtn('Eliminar', 'bg-surface-container text-error', () => deleteOrder(order.order_id)));
+      actionSlot.appendChild(actionBtn('Rechazar', 'bg-surface-container text-error', () => openRejectPopover(order.order_id)));
     } else if (order.status === 'confirmado' || order.status === 'en_cocina') {
       actionSlot.appendChild(actionBtn('Marcar Listo', 'bg-secondary text-on-secondary w-full', () => updateStatus(order.order_id, 'listo')));
     } else if (order.status === 'listo' || order.status === 'en_reparto') {
@@ -170,19 +170,63 @@
     }
   }
 
-  async function deleteOrder(orderId) {
+  async function rejectOrder(orderId, reason) {
     try {
-      await window.LTA_API.callAction('order.delete', { order_id: orderId }, idToken);
-      window.LTA_TOAST.show(orderId + ' eliminado.');
+      await window.LTA_API.callAction('order.updateStatus', { order_id: orderId, status: 'rechazado', reject_reason: reason }, idToken);
+      window.LTA_TOAST.show(orderId + ' rechazado.');
       loadOrders();
     } catch (err) {
       window.LTA_TOAST.show('Error: ' + err.message, 'error');
     }
   }
 
+  /** Motivo real elegido por el staff — nunca un texto inventado — arma el aviso que recibe el cliente en su campana. */
+  const REJECT_REASONS = [
+    { value: 'saturados', label: 'Estamos saturados ahorita' },
+    { value: 'por_cerrar', label: 'Estamos por cerrar' },
+    { value: 'agotado', label: 'Se agotó un producto' },
+    { value: 'otro', label: 'Otro' }
+  ];
+
+  function openRejectPopover(orderId) {
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4';
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+    const onEscape = (e) => { if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', onEscape); } };
+    document.addEventListener('keydown', onEscape);
+
+    const panel = document.createElement('div');
+    panel.className = 'bg-surface-container-lowest rounded-xl p-5 w-full max-w-sm flex flex-col gap-3 shadow-lg';
+    panel.innerHTML =
+      '<p class="font-headline-sm text-headline-sm text-on-surface">¿Por qué se rechaza ' + orderId + '?</p>' +
+      '<p class="font-body-sm text-body-sm text-on-surface-variant -mt-2">El cliente recibe un aviso con este motivo — elige el real.</p>';
+
+    const list = document.createElement('div');
+    list.className = 'flex flex-col gap-2';
+    REJECT_REASONS.forEach((r) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'min-h-[44px] rounded-lg border border-surface-container px-4 text-left font-label-md text-label-md text-on-surface hover:bg-surface-container active:scale-[0.98] transition-transform';
+      btn.textContent = r.label;
+      btn.addEventListener('click', () => { overlay.remove(); rejectOrder(orderId, r.value); });
+      list.appendChild(btn);
+    });
+    panel.appendChild(list);
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'min-h-[44px] rounded-lg font-label-md text-label-md text-on-surface-variant mt-1';
+    cancelBtn.textContent = 'Cancelar';
+    cancelBtn.addEventListener('click', () => overlay.remove());
+    panel.appendChild(cancelBtn);
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+  }
+
   async function loadOrders() {
     const data = await window.LTA_API.callAction('order.list', {}, idToken);
-    const orders = (data.orders || []).filter((o) => o.status !== 'entregado' && o.status !== 'cancelado' && o.status !== 'abandonado');
+    const orders = (data.orders || []).filter((o) => o.status !== 'entregado' && o.status !== 'cancelado' && o.status !== 'abandonado' && o.status !== 'rechazado');
 
     COLUMNS.forEach((col) => {
       const container = document.getElementById('col-' + col.id);
