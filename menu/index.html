@@ -52,7 +52,9 @@
 <main class="flex-1 w-full bg-crema-bg pt-28 pb-24">
   <h1 class="sr-only">Menú completo de La Tapatía Express</h1>
 
-  <div id="category-sections">
+  <div class="lg:flex lg:items-start lg:gap-gutter-desktop lg:max-w-[1360px] lg:mx-auto lg:px-margin-desktop">
+
+  <div id="category-sections" class="lg:flex-1 lg:min-w-0">
     <div class="px-margin py-6 flex flex-col gap-3">
       <div class="skeleton rounded-2xl h-16"></div>
       <div class="skeleton rounded-2xl h-16"></div>
@@ -60,9 +62,9 @@
     </div>
   </div>
 
-  <div id="cart-overlay" aria-hidden="true" class="fixed top-0 left-0 right-0 bottom-16 z-[55] bg-crema-bg transform translate-y-[calc(100%+4rem)] transition-transform duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] flex flex-col">
-    <div class="h-16 shrink-0 flex items-center gap-3 px-margin border-b border-surface-container-high bg-surface-container-lowest">
-      <button id="cart-back" type="button" aria-label="Volver al menú" class="w-9 h-9 rounded-full bg-crema-surface flex items-center justify-center shrink-0">
+  <div id="cart-overlay" aria-hidden="true" class="fixed top-0 left-0 right-0 bottom-16 z-[55] bg-crema-bg transform translate-y-[calc(100%+4rem)] transition-transform duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] flex flex-col lg:inset-auto lg:sticky lg:top-28 lg:translate-y-0 lg:transition-none lg:w-[400px] lg:shrink-0 lg:self-start lg:max-h-[calc(100vh-11rem)] lg:rounded-2xl lg:border lg:border-surface-container-high lg:shadow-md lg:z-10">
+    <div class="h-16 shrink-0 flex items-center gap-3 px-margin border-b border-surface-container-high bg-surface-container-lowest lg:rounded-t-2xl">
+      <button id="cart-back" type="button" aria-label="Volver al menú" class="w-9 h-9 rounded-full bg-crema-surface flex items-center justify-center shrink-0 lg:hidden">
         <svg class="w-4 h-4" aria-hidden="true" style="transform:rotate(180deg)"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
       </button>
       <h2 class="font-headline-sm text-headline-sm text-on-surface">Tu pedido</h2>
@@ -139,7 +141,7 @@
                 <div id="address-map" class="w-full h-full"></div>
                 <div id="address-map-idle" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center px-6 bg-surface-container-low">
                   <svg class="w-7 h-7 text-on-surface-variant/60" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-location"/></svg>
-                  <p class="font-label-sm text-[11.5px] text-on-surface-variant max-w-[26ch] leading-snug">Escribe tu calle o toca "Buscar dirección" — aquí aparece el mapa para confirmar el pin</p>
+                  <p class="font-label-sm text-[11.5px] text-on-surface-variant max-w-[26ch] leading-snug">Escribe tu calle arriba — aquí aparece el mapa para confirmar el pin</p>
                 </div>
                 <div id="address-map-loading" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2">
                   <div class="skeleton absolute inset-0"></div>
@@ -162,48 +164,30 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-[1.6fr_1fr] gap-2">
-              <div class="flex flex-col gap-1 relative">
-                <label class="font-label-sm text-[10.5px] text-on-surface-variant font-semibold" for="field-calle">Calle</label>
-                <div class="relative">
-                  <input id="field-calle" class="w-full h-10 pl-2.5 pr-9 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/30" type="text" placeholder="Reyna Xóchitl" autocomplete="off">
-                  <button type="button" id="btn-search-calle" aria-label="Buscar dirección" class="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-high">
-                    <svg class="w-4 h-4" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-search"/></svg>
-                  </button>
-                </div>
-                <div id="address-predictions" class="hidden absolute top-full left-0 right-0 mt-1 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-lg overflow-hidden z-[1002]"></div>
+            <div class="flex flex-col gap-1 relative">
+              <label class="font-label-sm text-[10.5px] text-on-surface-variant font-semibold" for="field-address-input">Dirección guardada</label>
+              <p class="font-label-sm text-[11px] text-on-surface-variant">Entre más completo, más preciso el mapa.</p>
+              <div class="relative">
+                <input id="field-address-input" class="w-full h-11 pl-3 pr-11 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary/30" type="text" placeholder="Calle y número, colonia, CP" autocomplete="off">
+                <button type="button" id="btn-search-address" aria-label="Buscar dirección" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-high">
+                  <svg class="w-[18px] h-[18px]" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-search"/></svg>
+                </button>
               </div>
-              <div class="flex flex-col gap-1">
-                <label class="font-label-sm text-[10.5px] text-on-surface-variant font-semibold" for="field-numero">Número</label>
-                <input id="field-numero" class="w-full h-10 px-2.5 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/30" type="text" placeholder="170" autocomplete="off">
-              </div>
+              <div id="address-predictions" class="hidden absolute top-full left-0 right-0 mt-1 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-lg overflow-hidden z-[1002]"></div>
             </div>
 
-            <div class="grid grid-cols-[92px_1fr] gap-2">
-              <div class="flex flex-col gap-1">
-                <label class="font-label-sm text-[10.5px] text-on-surface-variant font-semibold" for="field-cp">CP</label>
-                <input id="field-cp" class="w-full h-10 px-2.5 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/30" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code">
-              </div>
-              <div class="flex flex-col gap-1">
-                <label class="font-label-sm text-[10.5px] text-on-surface-variant font-semibold" for="field-colonia">Colonia</label>
-                <select id="field-colonia" class="w-full h-10 px-2.5 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary/30" disabled>
-                  <option value="">Escribe tu CP primero</option>
-                </select>
-              </div>
-            </div>
-
-            <button type="button" id="btn-buscar-direccion" class="min-h-[44px] rounded-lg bg-surface-container text-on-surface font-label-md text-label-md font-bold flex items-center justify-center gap-2">
-              <svg class="w-4 h-4" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-search"/></svg>
-              Buscar dirección
-            </button>
             <button type="button" id="btn-confirmar-direccion" disabled class="hidden min-h-[44px] rounded-lg bg-primary text-on-primary font-label-md text-label-md font-bold disabled:opacity-50">
               Confirmar esta dirección
             </button>
           </div>
 
-          <input type="hidden" id="field-address-input">
           <input type="hidden" id="field-address-lat">
           <input type="hidden" id="field-address-lng">
+
+          <div class="flex flex-col gap-1">
+            <label class="font-label-sm text-[10.5px] text-on-surface-variant font-semibold" for="field-address-reference">Referencias de la dirección (opcional)</label>
+            <input id="field-address-reference" class="w-full h-11 px-3 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary/30" type="text" placeholder="Ej. casa azul, portón negro" autocomplete="off">
+          </div>
         </div>
         <div class="flex flex-col gap-1">
           <label class="font-label-sm text-label-sm text-on-surface-variant font-semibold" for="field-notes">Notas (opcional)</label>
@@ -249,6 +233,8 @@
       </div>
     </div>
     </div>
+  </div>
+
   </div>
 </main>
 

@@ -52,6 +52,13 @@
   // visor de imagen, para que el botón atrás cierre en vez de salir de la
   // página. skipPush evita un 2do back innecesario cuando se llega ya con
   // #pedido en la URL (ej. desde el tab "Pedido" de Home).
+  // En escritorio (lg+) el carrito deja de ser overlay y se vuelve sidebar
+  // fija (ver clases lg: en #cart-overlay) — aquí solo se evita que el
+  // aria-hidden/estado de "abierto" del patrón mobile quede inconsistente
+  // con algo que visualmente ya siempre está a la vista.
+  const desktopCartQuery = window.matchMedia('(min-width: 1024px)');
+  function isDesktopCart() { return desktopCartQuery.matches; }
+
   let cartOverlayOpen = false;
   function openCartOverlay(opts) {
     if (cartOverlayOpen) return;
@@ -62,7 +69,7 @@
   }
   function hideCartOverlay() {
     document.getElementById('cart-overlay').classList.add('translate-y-[calc(100%+4rem)]');
-    document.getElementById('cart-overlay').setAttribute('aria-hidden', 'true');
+    if (!isDesktopCart()) document.getElementById('cart-overlay').setAttribute('aria-hidden', 'true');
     cartOverlayOpen = false;
   }
   function closeCartOverlay() {
@@ -126,7 +133,6 @@
   let addressMarker = null;
   // 'empty' (nada capturado aún) | 'approx' (colonia/centro, nunca bloquea) | 'ok' (precisión de calle o pin confirmado)
   let addressState = 'empty';
-  let addressColonia = '';
   let addressLocked = false;
   let currentDeliveryFee = 0;
   let deliveryUnavailable = false;
@@ -138,20 +144,6 @@
   function debounce_(fn, ms) {
     let t = null;
     return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
-  }
-
-  /** Arma el texto final que se manda a order.create (delivery_address) a partir de calle+número+colonia+CP. */
-  function composeAddress() {
-    const street = document.getElementById('field-calle').value.trim();
-    const numero = document.getElementById('field-numero').value.trim();
-    const cp = document.getElementById('field-cp').value.trim();
-    const parts = [];
-    if (street) parts.push(street + (numero ? ' ' + numero : ''));
-    if (addressColonia) parts.push(addressColonia);
-    if (cp) parts.push('CP ' + cp);
-    parts.push('Morelia, Michoacán');
-    document.getElementById('field-address-input').value = street ? parts.join(', ') : '';
-    return parts.join(', ');
   }
 
   /**
@@ -200,11 +192,6 @@
     }
     feedback.textContent = s.msg;
     feedback.className = 'font-label-sm text-[11px] ' + (state === 'ok' ? 'text-tertiary font-semibold' : 'text-on-surface-variant');
-    // Con la dirección ya bloqueada (perfil guardado o resultado de búsqueda
-    // elegido) field-address-input ya es el texto final — recomponerla aquí
-    // la duplicaba (pegaba calle+número+colonia+CP encima de un label que ya
-    // traía todo eso).
-    if (!addressLocked) composeAddress();
     const confirmBtn = document.getElementById('btn-confirmar-direccion');
     if (confirmBtn) {
       confirmBtn.classList.toggle('hidden', state === 'empty');
@@ -223,7 +210,7 @@
     document.getElementById('address-form').classList.remove('flex-col');
     document.getElementById('address-locked').classList.remove('hidden');
     document.getElementById('address-locked').classList.add('flex');
-    document.getElementById('address-locked-text').textContent = document.getElementById('field-address-input').value || composeAddress();
+    document.getElementById('address-locked-text').textContent = document.getElementById('field-address-input').value;
     document.getElementById('address-locked-meta').textContent = currentIdToken
       ? 'Guardada en tu cuenta — la próxima vez no la vuelves a escribir.'
       : 'Confirmada para este pedido.';
@@ -319,18 +306,15 @@
     const ll = addressMarker.getLatLng();
     document.getElementById('field-address-lat').value = ll.lat;
     document.getElementById('field-address-lng').value = ll.lng;
-    const calleEl = document.getElementById('field-calle');
-    const previous = calleEl.value;
+    const addressEl = document.getElementById('field-address-input');
+    const previous = addressEl.value;
     setAddressState('approx', 'Buscando dirección de ese punto…');
     try {
       const data = await window.LTA_API.readAction('geo.reverseGeocode', { lat: ll.lat, lng: ll.lng });
-      calleEl.value = data.address;
-      if (data.cp) document.getElementById('field-cp').value = data.cp;
-      addressColonia = data.colonia || addressColonia;
-      syncColoniaSelect(addressColonia);
+      addressEl.value = data.address;
       setAddressState('ok', 'Pin ajustado a mano — así se entrega tu pedido.');
     } catch (err) {
-      calleEl.value = previous;
+      addressEl.value = previous;
       // Aunque falle el reverse-geocode, el pin ya quedó donde el cliente lo
       // puso a mano — eso sigue siendo válido para calcular el envío.
       setAddressState('approx', 'Pin ajustado a mano — no pudimos traducirlo a texto, pero la ubicación sí quedó guardada.');
@@ -362,60 +346,6 @@
         addressMarker.setLatLng(ll);
       }, () => { /* sin permiso o sin señal — se queda el centro de Morelia */ }, { enableHighAccuracy: true, timeout: 5000 });
     }
-  }
-
-  /**
-   * Catálogo CP -> colonias de Morelia, real (SEPOMEX vía
-   * correosdemexico.gob.mx, exportado 2026-10-03), empaquetado estático en
-   * data/cp-colonias-morelia.json — no depende de que Nominatim/OSM tenga
-   * colonias etiquetadas con código postal (casi nunca las tiene en México,
-   * por eso geo.colonias vía Nominatim nunca cargaba nada). Se carga una
-   * sola vez y se consulta en memoria, sin round-trip a Apps Script.
-   */
-  let cpColoniasData = null;
-  let cpColoniasPromise = null;
-  function loadCpColonias_() {
-    if (!cpColoniasPromise) {
-      cpColoniasPromise = fetch('../data/cp-colonias-morelia.json')
-        .then((r) => r.json())
-        .then((d) => { cpColoniasData = d; return d; })
-        .catch(() => { cpColoniasData = {}; return {}; });
-    }
-    return cpColoniasPromise;
-  }
-
-  /** Reconstruye el <select> de colonia con una lista de nombres (strings). */
-  function renderColoniaOptions(names, preselect) {
-    const select = document.getElementById('field-colonia');
-    if (!names.length) {
-      select.disabled = true;
-      select.innerHTML = '<option value="">Ninguna colonia encontrada para ese CP</option>';
-      return;
-    }
-    select.disabled = false;
-    select.innerHTML = '<option value="">Elige tu colonia</option>' +
-      names.map((name) => '<option value="' + name + '"' + (name === preselect ? ' selected' : '') + '>' + name + '</option>').join('');
-  }
-
-  /** Si la colonia que ya trae el pin (por búsqueda o drag) no está en la lista del CP, la agrega para que no se pierda la selección. */
-  function syncColoniaSelect(colonia) {
-    const select = document.getElementById('field-colonia');
-    if (!colonia) return;
-    const has = Array.from(select.options).some((o) => o.value === colonia);
-    if (!has) {
-      const opt = document.createElement('option');
-      opt.value = colonia; opt.textContent = colonia;
-      select.insertBefore(opt, select.firstChild.nextSibling);
-    }
-    select.value = colonia;
-    select.disabled = false;
-  }
-
-  async function refreshColoniaOptionsForCp(cp) {
-    await loadCpColonias_();
-    const names = (cpColoniasData && cpColoniasData[cp]) || [];
-    renderColoniaOptions(names, addressColonia);
-    return names;
   }
 
   async function runAddressSearchNow(query) {
@@ -450,52 +380,54 @@
       '</button>';
   }
 
-  async function performCalleSearch(query) {
+  /** Mismo patrón de búsqueda que /cuenta/perfil/ — un solo campo, nada que decomponer ni recomponer. */
+  async function performAddressSearch(query) {
     const box = document.getElementById('address-predictions');
+    if (query.trim().length < 4) { box.classList.add('hidden'); setMapAreaState('idle'); toggleVisible(document.getElementById('address-empty-help'), false, 'flex'); return; }
     const results = await runAddressSearchNow(query);
+    if (!results.length) {
+      box.classList.add('hidden');
+      revealMap();
+      toggleVisible(document.getElementById('address-empty-help'), true, 'flex');
+      setAddressState('approx', 'No encontramos esa calle — toca el mapa donde está tu casa.');
+      return;
+    }
     setMapAreaState('idle');
-    if (!results.length) { box.classList.add('hidden'); return; }
+    toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
     box.innerHTML = results.map(renderPredictionRow).join('');
     box.classList.remove('hidden');
     Array.from(box.children).forEach((btn, i) => btn.addEventListener('click', () => pickAddressResult(results[i])));
   }
 
-  const runAddressSearch = debounce_(performCalleSearch, 500);
+  const runAddressSearchDebounced = debounce_(performAddressSearch, 500);
 
   /** Feedback instantáneo al teclear — antes no había ningún indicio de que algo pasaba durante el debounce + la red. */
-  function onCalleInput(value) {
+  function onAddressInput(value) {
     showMapWrap();
-    if (value.trim().length >= 4) setMapAreaState('loading'); else setMapAreaState('idle');
-    runAddressSearch(value);
+    if (value.trim().length >= 4) setMapAreaState('loading'); else { setMapAreaState('idle'); document.getElementById('address-predictions').classList.add('hidden'); }
+    runAddressSearchDebounced(value);
   }
 
-  /** Lupa dentro del campo Calle: busca ya con lo que hay escrito, sin esperar el debounce. */
-  function triggerCalleSearchNow() {
-    const value = document.getElementById('field-calle').value;
+  /** Lupa / Enter: busca ya, sin esperar el debounce. */
+  function triggerAddressSearchNow() {
+    const value = document.getElementById('field-address-input').value;
     showMapWrap();
     if (value.trim().length >= 4) setMapAreaState('loading');
-    performCalleSearch(value);
+    performAddressSearch(value);
   }
 
   /**
    * r.label de geo.search ya es la dirección completa y final (calle, colonia,
-   * ciudad, CP) — igual que una dirección guardada de perfil. Se bloquea tal
-   * cual (mismo camino que showLockedAddress) en vez de dejarla en "Calle"
-   * para que composeAddress() la vuelva a decorar con número/colonia/CP: eso
-   * era lo que duplicaba la dirección ("...México 170, Pascual Ortiz de
-   * Ayala, CP 58257, Morelia, Michoacán" pegado dos veces).
+   * ciudad, CP) — se bloquea de inmediato (mismo camino que una dirección
+   * guardada de perfil), igual que /cuenta/perfil/.
    */
   function pickAddressResult(r) {
+    document.getElementById('field-address-input').value = r.label;
     document.getElementById('address-predictions').classList.add('hidden');
-    if (r.cp) document.getElementById('field-cp').value = r.cp;
-    addressColonia = r.colonia || '';
-    const numero = document.getElementById('field-numero').value.trim();
-    document.getElementById('field-address-input').value = r.label + (numero ? ' ' + numero : '');
     toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
     moveMarkerTo(r.lat, r.lng, r.precise ? 17 : 15);
     showLockedAddress(r.lat, r.lng);
     setAddressState(r.precise ? 'ok' : 'approx');
-    if (r.cp) refreshColoniaOptionsForCp(r.cp);
   }
 
   async function restoreSession() {
@@ -522,19 +454,18 @@
     const phoneEl = document.getElementById('field-phone');
     if (!nameEl.value && profile.name) nameEl.value = profile.name;
     if (!phoneEl.value && profile.phone) phoneEl.value = profile.phone;
-    if (!addressLocked && !document.getElementById('field-calle').value && profile.address) {
+    if (!addressLocked && !document.getElementById('field-address-input').value && profile.address) {
       document.getElementById('field-address-input').value = profile.address;
       if (profile.address_lat && profile.address_lng) {
         // Ya tiene un pin confirmado de una sesión anterior — directo a la
         // vista fija, sin pedirle que lo vuelva a buscar.
         showLockedAddress(profile.address_lat, profile.address_lng);
-      } else {
-        // Perfil de antes de guardar lat/lng — precarga el texto nada más;
-        // el mapa se revela hasta que el cliente elija "A domicilio" y toque
-        // "Buscar dirección" (así queda guardado completo desde ese momento).
-        document.getElementById('field-calle').value = profile.address;
       }
+      // Sin lat/lng guardado (perfil viejo), el texto ya quedó precargado en
+      // field-address-input — el cliente solo tiene que tocar la lupa.
     }
+    const refEl = document.getElementById('field-address-reference');
+    if (refEl && !refEl.value && profile.address_reference) refEl.value = profile.address_reference;
   }
 
   async function saveProfileFromForm() {
@@ -543,7 +474,8 @@
       const payload = {
         name: document.getElementById('field-name').value.trim(),
         phone: document.getElementById('field-phone').value.trim(),
-        address: document.getElementById('field-address-input').value.trim() || document.getElementById('field-calle').value.trim()
+        address: document.getElementById('field-address-input').value.trim(),
+        address_reference: document.getElementById('field-address-reference').value.trim()
       };
       const lat = document.getElementById('field-address-lat').value;
       const lng = document.getElementById('field-address-lng').value;
@@ -575,9 +507,23 @@
     document.getElementById('cart-back').addEventListener('click', closeCartOverlay);
     document.getElementById('nav-pedido').addEventListener('click', (e) => {
       e.preventDefault();
+      if (isDesktopCart()) {
+        document.getElementById('cart-overlay').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
       openCartOverlay();
     });
-    if (location.hash === '#pedido') openCartOverlay({ skipPush: true });
+    if (location.hash === '#pedido' && !isDesktopCart()) openCartOverlay({ skipPush: true });
+
+    // La sidebar de escritorio siempre está visible — aria-hidden nunca debe
+    // quedarse en "true" ahí, ni al cargar ni si el viewport cruza 1024px
+    // (ej. al rotar una tablet grande o redimensionar la ventana).
+    function syncCartA11y() {
+      const overlay = document.getElementById('cart-overlay');
+      overlay.setAttribute('aria-hidden', isDesktopCart() ? 'false' : (cartOverlayOpen ? 'false' : 'true'));
+    }
+    desktopCartQuery.addEventListener('change', syncCartA11y);
+    syncCartA11y();
 
     window.LTA_INLINE_SIGNIN.render(document.getElementById('signin-invite-checkout'), {
       key: 'checkout',
@@ -681,50 +627,7 @@
     orderTypeRadios.forEach((r) => r.addEventListener('change', renderCart));
     document.addEventListener('cart-changed', renderCart);
 
-    loadCpColonias_();
-
-    /**
-     * Busca la dirección con lo que ya se tiene (calle+número, colonia, CP) y
-     * SIEMPRE deja un pin puesto — calle exacta ('ok'), si no colonia
-     * ('approx'), si no el centro de Morelia ('approx' con aviso). Nunca
-     * termina en un estado sin salida que le impida seguir con su pedido.
-     */
-    async function buscarDireccion() {
-      const calle = document.getElementById('field-calle').value.trim();
-      const numero = document.getElementById('field-numero').value.trim();
-      document.getElementById('address-predictions').classList.add('hidden');
-      toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
-      revealMap();
-      setAddressState('approx', 'Buscando tu dirección…');
-
-      if (calle.length >= 3) {
-        const fullQuery = [calle + (numero ? ' ' + numero : ''), addressColonia, 'Morelia, Michoacán'].filter(Boolean).join(', ');
-        const results = await runAddressSearchNow(fullQuery);
-        if (results.length) {
-          const r = results[0];
-          if (!addressColonia && r.colonia) { addressColonia = r.colonia; syncColoniaSelect(addressColonia); }
-          moveMarkerTo(r.lat, r.lng, r.precise ? 17 : 15);
-          setAddressState(r.precise ? 'ok' : 'approx', r.precise ? undefined : 'Ubicamos la zona, pero no la calle exacta — ajusta el pin a tu casa.');
-          return;
-        }
-      }
-      if (addressColonia) {
-        try {
-          const data = await window.LTA_API.readAction('geo.search', { q: addressColonia + ', Morelia, Michoacán, México' });
-          const match = (data.results || [])[0];
-          if (match) {
-            moveMarkerTo(match.lat, match.lng, 15);
-            setAddressState('approx', 'No encontramos esa calle — ubicamos tu colonia, ajusta el pin a tu casa.');
-            return;
-          }
-        } catch (err) { /* sigue al último recurso */ }
-      }
-      moveMarkerTo(MORELIA_CENTER[0], MORELIA_CENTER[1], 13);
-      setAddressState('approx', 'No encontramos tu dirección — arrastra el pin hasta tu casa.');
-      toggleVisible(document.getElementById('address-empty-help'), true, 'flex');
-    }
-
-    /** Salida directa cuando buscarDireccion() no encontró nada — evita que el cliente se quede solo con "arrastra el pin" como única pista. */
+    /** Salida directa cuando la búsqueda no encontró nada — evita que el cliente se quede solo con "arrastra el pin" como única pista. */
     function usarMiUbicacionFallback() {
       const btn = document.getElementById('btn-geo-fallback');
       if (!('geolocation' in navigator)) {
@@ -747,7 +650,6 @@
       );
     }
 
-    document.getElementById('btn-buscar-direccion').addEventListener('click', buscarDireccion);
     document.getElementById('btn-geo-fallback').addEventListener('click', usarMiUbicacionFallback);
     document.getElementById('btn-confirmar-direccion').addEventListener('click', () => {
       const lat = document.getElementById('field-address-lat').value;
@@ -756,33 +658,16 @@
     });
     document.getElementById('btn-edit-address').addEventListener('click', enterEditAddress);
 
-    const calleInput = document.getElementById('field-calle');
-    calleInput.addEventListener('input', (e) => onCalleInput(e.target.value));
-    calleInput.addEventListener('keydown', (e) => {
+    const addressInput = document.getElementById('field-address-input');
+    addressInput.addEventListener('input', (e) => onAddressInput(e.target.value));
+    addressInput.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault(); // no mandar el form — este input vive dentro de <form>
-      buscarDireccion();
+      triggerAddressSearchNow();
     });
-    document.getElementById('btn-search-calle').addEventListener('click', triggerCalleSearchNow);
+    document.getElementById('btn-search-address').addEventListener('click', triggerAddressSearchNow);
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#field-address')) document.getElementById('address-predictions').classList.add('hidden');
-    });
-
-    document.getElementById('field-cp').addEventListener('input', (e) => {
-      const cp = e.target.value.trim();
-      if (cp.length === 5) {
-        refreshColoniaOptionsForCp(cp);
-      } else {
-        renderColoniaOptions([], '');
-        document.getElementById('field-colonia').innerHTML = '<option value="">Escribe tu CP primero</option>';
-        document.getElementById('field-colonia').disabled = true;
-      }
-      composeAddress();
-    });
-
-    document.getElementById('field-colonia').addEventListener('change', (e) => {
-      addressColonia = e.target.value;
-      composeAddress();
     });
 
     function renderMenu(data) {
@@ -800,13 +685,13 @@
       orderedGroups.forEach((group) => {
         const section = document.createElement('section');
         section.id = group.category_id;
-        section.className = 'px-margin py-3 scroll-mt-32';
+        section.className = 'px-margin lg:px-0 py-3 scroll-mt-32';
         const heading = document.createElement('h2');
         heading.className = 'font-headline-md text-headline-md text-on-surface mb-3';
         heading.textContent = group.category;
         section.appendChild(heading);
         const list = document.createElement('div');
-        list.className = 'flex flex-col gap-2.5';
+        list.className = 'flex flex-col gap-2.5 md:grid md:grid-cols-2 md:gap-3';
         group.items.forEach((product) => {
           list.appendChild(renderProductCard(product, (p, btn) => {
             window.LTA_CART.addItem(p, {});
@@ -880,6 +765,7 @@
         name: document.getElementById('field-name').value.trim(),
         phone: document.getElementById('field-phone').value.trim(),
         address: document.getElementById('field-address-input').value.trim(),
+        addressReference: document.getElementById('field-address-reference').value.trim(),
         lat: document.getElementById('field-address-lat').value,
         lng: document.getElementById('field-address-lng').value,
         notes: document.getElementById('field-notes').value.trim(),
@@ -894,6 +780,7 @@
           customer_phone: customer.phone,
           order_type: customer.orderType,
           delivery_address: customer.address,
+          address_reference: customer.addressReference,
           delivery_lat: customer.lat,
           delivery_lng: customer.lng,
           notes: customer.notes,
@@ -959,7 +846,7 @@
           onSignedIn: async (idToken) => {
             currentIdToken = idToken;
             await window.LTA_API.callAction('client.upsertProfile', {
-              name: customer.name, phone: customer.phone, address: customer.address
+              name: customer.name, phone: customer.phone, address: customer.address, address_reference: customer.addressReference
             }, idToken).catch(() => {});
             window.LTA_TOAST && window.LTA_TOAST.show('¡Guardado! La próxima vez pides más rápido.');
           }
