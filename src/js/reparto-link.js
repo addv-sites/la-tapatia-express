@@ -58,6 +58,9 @@
     document.getElementById('order-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
     document.getElementById('order-pickup').textContent = data.pickup_address || 'Sucursal';
     document.getElementById('order-address').textContent = order.delivery_address || 'Recoge en sucursal';
+    document.getElementById('order-reference').textContent = order.address_reference
+      ? 'Referencias: ' + order.address_reference
+      : 'No hay referencias';
     document.getElementById('order-notes').textContent = order.notes || '';
     document.getElementById('order-notes').classList.toggle('hidden', !order.notes);
 

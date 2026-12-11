@@ -531,6 +531,15 @@ function action_orderCreate_(payload, sessionId, idToken) {
   const resolvedItems = resolveOrderItems_(payload.items);
   const subtotal = resolvedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
 
+  // Referencia de la dirección (ej. "casa azul, portón negro") solo existe
+  // hoy guardada en el perfil del cliente logueado — un invitado no tiene
+  // dónde ponerla todavía, su pedido se queda sin referencia.
+  let addressReference = '';
+  if (customerEmail) {
+    const clientRow = readSheetAsObjects_('CLIENTES').find((c) => String(c.email).toLowerCase() === customerEmail);
+    if (clientRow) addressReference = clientRow.address_reference || '';
+  }
+
   const order = {
     order_id: folio,
     created_at: Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
@@ -561,10 +570,11 @@ function action_orderCreate_(payload, sessionId, idToken) {
     internal_notes: '',
     reject_reason: '',
     promo_applied: promoApplied,
-    driver_payment_status: ''
+    driver_payment_status: '',
+    address_reference: sanitizeSheetText_(addressReference)
   };
 
-  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status'];
+  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference'];
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
@@ -815,7 +825,8 @@ function action_deliveryGetByToken_(payload) {
       total: get('total'),
       delivery_fee: get('delivery_fee'),
       cash_denomination: get('cash_denomination'),
-      promo_applied: get('promo_applied') === true
+      promo_applied: get('promo_applied') === true,
+      address_reference: get('address_reference') || ''
     },
     pickup_address: branch ? branch.address : '',
     driver_commission: Number(config.driver_fixed_commission || 0)

@@ -4,12 +4,19 @@
  * Google (checkout o cuenta/perfil) — sin eso no hay forma de saber
  * cuáles son "sus" pedidos (order.listMine resuelve por ID token, nunca
  * por dato declarado por el cliente).
+ *
+ * Los avisos persisten en localStorage (no solo en memoria) para que
+ * sobrevivan a un cambio de pantalla, y se agrupan por folio: el grupo
+ * de un pedido se borra solo en cuanto ese pedido queda "entregado" —
+ * ya no hay nada más que avisar de él. Un pedido rechazado/cancelado sí
+ * se conserva, porque ahí el cliente necesita ver el motivo.
  */
 (function () {
   const POLL_MS = 25000;
   const SEEN_KEY = 'lta_order_status_seen';
   const PROMO_SEEN_KEY = 'lta_promo_credits_seen';
-  const MAX_NOTIFS = 10;
+  const NOTIFS_KEY = 'lta_order_notifs';
+  const MAX_NOTIFS = 20;
 
   const STATUS_LABELS = {
     pendiente: 'Pendiente de confirmar',
@@ -17,7 +24,6 @@
     en_cocina: 'En cocina',
     listo: 'Listo',
     en_reparto: 'En camino',
-    entregado: 'Entregado',
     cancelado: 'Cancelado',
     abandonado: 'Cancelado',
     rechazado: 'No se pudo aceptar'
@@ -35,7 +41,6 @@
   };
 
   let notifications = [];
-  let unreadCount = 0;
   let pollTimer = null;
 
   // El script se incluye con distinta profundidad relativa según la página
@@ -56,6 +61,23 @@
   }
   function writeSeen(map) {
     localStorage.setItem(SEEN_KEY, JSON.stringify(map));
+  }
+
+  function loadNotifications_() {
+    try { return JSON.parse(localStorage.getItem(NOTIFS_KEY)) || []; } catch (e) { return []; }
+  }
+  function saveNotifications_() {
+    localStorage.setItem(NOTIFS_KEY, JSON.stringify(notifications));
+  }
+
+  function relativeTime_(ts) {
+    const diffMin = Math.round((Date.now() - ts) / 60000);
+    if (diffMin < 1) return 'hace un momento';
+    if (diffMin < 60) return 'hace ' + diffMin + ' min';
+    const diffH = Math.round(diffMin / 60);
+    if (diffH < 24) return 'hace ' + diffH + (diffH === 1 ? ' hora' : ' horas');
+    const diffD = Math.round(diffH / 24);
+    return 'hace ' + diffD + (diffD === 1 ? ' día' : ' días');
   }
 
   // ---- Ding suave, una sola vez — distinto de las alarmas de KDS/repartidor ----
@@ -97,6 +119,34 @@
     });
   }
 
+  // Agrupa por folio (orden de llegada del grupo más reciente primero) y
+  // deja aparte los avisos sin folio (promos) al final.
+  function groupedNotifications_() {
+    const groups = [];
+    const byOrder = {};
+    const loose = [];
+    notifications.forEach((n) => {
+      if (!n.orderId) { loose.push(n); return; }
+      if (!byOrder[n.orderId]) {
+        byOrder[n.orderId] = { orderId: n.orderId, items: [] };
+        groups.push(byOrder[n.orderId]);
+      }
+      byOrder[n.orderId].items.push(n);
+    });
+    return { groups, loose };
+  }
+
+  function notifRowHtml_(n) {
+    return '<div data-notif-id="' + n.id + '" class="flex gap-2.5 p-3 border-t border-surface-container-low first:border-t-0' +
+      (n.orderId ? ' cursor-pointer hover:bg-surface-container-low transition-colors' : '') + '">' +
+      '  <span class="w-2 h-2 rounded-full ' + (n.urgent ? 'bg-error' : 'bg-tertiary') + ' shrink-0 mt-1.5"></span>' +
+      '  <div class="min-w-0">' +
+      '    <p class="font-label-sm text-label-sm font-bold text-on-surface">' + n.title + '</p>' +
+      '    <p class="font-label-sm text-[10.5px] text-on-surface-variant mt-0.5">' + (n.subtitle || relativeTime_(n.ts)) + '</p>' +
+      '  </div>' +
+      '</div>';
+  }
+
   function renderPanel() {
     const list = document.getElementById('bell-notif-list');
     if (!list) return;
@@ -104,31 +154,42 @@
       list.innerHTML = '<div class="p-6 text-center font-body-sm text-body-sm text-on-surface-variant">Sin novedades por ahora.</div>';
       return;
     }
-    list.innerHTML = notifications.map((n, i) =>
-      '<div data-notif-index="' + i + '" class="flex gap-2.5 p-3 border-t border-surface-container-low first:border-t-0' +
-      (n.orderId ? ' cursor-pointer hover:bg-surface-container-low transition-colors' : '') + '">' +
-      '  <span class="w-2 h-2 rounded-full ' + (n.urgent ? 'bg-error' : 'bg-tertiary') + ' shrink-0 mt-1.5"></span>' +
-      '  <div class="min-w-0">' +
-      '    <p class="font-label-sm text-label-sm font-bold text-on-surface">' + n.title + '</p>' +
-      '    <p class="font-label-sm text-[10.5px] text-on-surface-variant mt-0.5">' + (n.subtitle || n.when) + '</p>' +
-      '  </div>' +
-      '</div>'
-    ).join('');
+    const { groups, loose } = groupedNotifications_();
+    list.innerHTML =
+      groups.map((g) =>
+        '<div class="bg-error-container/40">' +
+        '  <div class="flex items-center gap-1.5 px-3 py-2 bg-error-container/70">' +
+        '    <span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>' +
+        '    <b class="font-label-sm text-[10px] font-bold text-primary uppercase tracking-wide">Pedido activo · ' + g.orderId + '</b>' +
+        '  </div>' +
+        g.items.map(notifRowHtml_).join('') +
+        '</div>'
+      ).join('') +
+      loose.map(notifRowHtml_).join('');
   }
 
   function updateBadge() {
     const badge = document.getElementById('bell-badge');
     if (!badge) return;
-    badge.textContent = unreadCount;
-    badge.classList.toggle('hidden', unreadCount === 0);
-    badge.classList.toggle('flex', unreadCount > 0);
+    const unread = notifications.filter((n) => !n.read).length;
+    badge.textContent = unread;
+    badge.classList.toggle('hidden', unread === 0);
+    badge.classList.toggle('flex', unread > 0);
   }
 
   function pushNotification_(title, opts) {
     opts = opts || {};
-    notifications.unshift({ title, when: 'hace un momento', subtitle: opts.subtitle, urgent: !!opts.urgent, orderId: opts.orderId });
+    notifications.unshift({
+      id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      title,
+      ts: Date.now(),
+      subtitle: opts.subtitle,
+      urgent: !!opts.urgent,
+      orderId: opts.orderId,
+      read: false
+    });
     notifications = notifications.slice(0, MAX_NOTIFS);
-    unreadCount++;
+    saveNotifications_();
     updateBadge();
     renderPanel();
 
@@ -138,6 +199,18 @@
     if (bellIcon) { bellIcon.classList.remove('bell-ring'); void bellIcon.offsetWidth; bellIcon.classList.add('bell-ring'); }
     playChime();
     try { if ('vibrate' in navigator) navigator.vibrate([400, 150, 400]); } catch (e) {}
+  }
+
+  // El pedido ya se entregó — no queda nada más que avisar de él, así que
+  // su grupo completo desaparece del panel (no solo se marca leído).
+  function pruneOrder_(orderId) {
+    const before = notifications.length;
+    notifications = notifications.filter((n) => n.orderId !== orderId);
+    if (notifications.length !== before) {
+      saveNotifications_();
+      updateBadge();
+      renderPanel();
+    }
   }
 
   function addNotification(orderId, status, rejectReason) {
@@ -167,11 +240,20 @@
     orders.forEach((o) => {
       const prev = seen[o.order_id];
       if (prev !== undefined && prev !== o.status) {
-        addNotification(o.order_id, o.status, o.reject_reason);
+        if (o.status === 'entregado') {
+          pruneOrder_(o.order_id);
+        } else {
+          addNotification(o.order_id, o.status, o.reject_reason);
+        }
       }
       if (prev !== o.status) { seen[o.order_id] = o.status; changed = true; }
     });
     if (changed) writeSeen(seen);
+
+    // Reconciliación: por si una sesión anterior se cerró justo antes de
+    // que corriera el poll que detectó la entrega — nunca debe quedar un
+    // grupo de un pedido que ya consta como entregado.
+    orders.filter((o) => o.status === 'entregado').forEach((o) => pruneOrder_(o.order_id));
 
     try {
       const profileData = await window.LTA_API.callAction('client.getProfile', {}, token);
@@ -188,7 +270,10 @@
     const opening = panel.classList.contains('hidden') || panel.classList.contains('opacity-0');
     if (opening) {
       panel.classList.remove('hidden', 'opacity-0', 'scale-95', 'pointer-events-none');
-      unreadCount = 0;
+      if (notifications.some((n) => !n.read)) {
+        notifications.forEach((n) => { n.read = true; });
+        saveNotifications_();
+      }
       updateBadge();
     } else {
       panel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
@@ -199,6 +284,10 @@
     const token = localStorage.getItem('lta_id_token');
     const bellWrap = document.getElementById('bell-wrap');
     if (!token || !bellWrap) return; // sin sesión, no hay campana que mostrar
+
+    notifications = loadNotifications_();
+    updateBadge();
+    renderPanel();
 
     bellWrap.classList.remove('hidden');
     document.getElementById('bell-btn').addEventListener('click', (e) => {
@@ -212,9 +301,9 @@
       }
     });
     document.getElementById('bell-notif-list').addEventListener('click', (e) => {
-      const row = e.target.closest('[data-notif-index]');
+      const row = e.target.closest('[data-notif-id]');
       if (!row) return;
-      const n = notifications[Number(row.getAttribute('data-notif-index'))];
+      const n = notifications.find((x) => x.id === row.getAttribute('data-notif-id'));
       if (n && n.orderId) location.href = rootPrefix_() + 'cuenta/historial/?highlight=' + encodeURIComponent(n.orderId);
     });
 

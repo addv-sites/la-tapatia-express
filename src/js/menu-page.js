@@ -200,7 +200,11 @@
     }
     feedback.textContent = s.msg;
     feedback.className = 'font-label-sm text-[11px] ' + (state === 'ok' ? 'text-tertiary font-semibold' : 'text-on-surface-variant');
-    composeAddress();
+    // Con la dirección ya bloqueada (perfil guardado o resultado de búsqueda
+    // elegido) field-address-input ya es el texto final — recomponerla aquí
+    // la duplicaba (pegaba calle+número+colonia+CP encima de un label que ya
+    // traía todo eso).
+    if (!addressLocked) composeAddress();
     const confirmBtn = document.getElementById('btn-confirmar-direccion');
     if (confirmBtn) {
       confirmBtn.classList.toggle('hidden', state === 'empty');
@@ -473,14 +477,23 @@
     performCalleSearch(value);
   }
 
+  /**
+   * r.label de geo.search ya es la dirección completa y final (calle, colonia,
+   * ciudad, CP) — igual que una dirección guardada de perfil. Se bloquea tal
+   * cual (mismo camino que showLockedAddress) en vez de dejarla en "Calle"
+   * para que composeAddress() la vuelva a decorar con número/colonia/CP: eso
+   * era lo que duplicaba la dirección ("...México 170, Pascual Ortiz de
+   * Ayala, CP 58257, Morelia, Michoacán" pegado dos veces).
+   */
   function pickAddressResult(r) {
-    document.getElementById('field-calle').value = r.label;
     document.getElementById('address-predictions').classList.add('hidden');
     if (r.cp) document.getElementById('field-cp').value = r.cp;
     addressColonia = r.colonia || '';
-    revealMap();
+    const numero = document.getElementById('field-numero').value.trim();
+    document.getElementById('field-address-input').value = r.label + (numero ? ' ' + numero : '');
     toggleVisible(document.getElementById('address-empty-help'), false, 'flex');
     moveMarkerTo(r.lat, r.lng, r.precise ? 17 : 15);
+    showLockedAddress(r.lat, r.lng);
     setAddressState(r.precise ? 'ok' : 'approx');
     if (r.cp) refreshColoniaOptionsForCp(r.cp);
   }
