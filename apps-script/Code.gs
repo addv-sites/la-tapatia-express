@@ -486,6 +486,7 @@ function action_orderCreate_(payload, sessionId, idToken) {
 
   const folio = nextFolio_();
   let deliveryFee = 0;
+  let driverPayout = 0;
   let deliveryZone = '';
   let deliveryLat = '';
   let deliveryLng = '';
@@ -515,11 +516,15 @@ function action_orderCreate_(payload, sessionId, idToken) {
     const tariff = resolveDeliveryTariff_(km, config);
     if (!tariff.available) throw new Error('Tu dirección está fuera de nuestra zona de entrega — elige recoger en sucursal.');
     deliveryFee = tariff.cost;
+    driverPayout = tariff.cost;
     deliveryZone = tariff.km + 'km';
 
     // Sistema de promociones: si el cliente logueado ya ganó un envío gratis
     // (por pedidos entregados seguidos), se autoaplica aquí — nunca se le
-    // pide un código, nunca se confía en nada declarado por el cliente.
+    // pide un código, nunca se confía en nada declarado por el cliente. El
+    // negocio absorbe el costo frente al cliente (deliveryFee a 0), pero el
+    // repartidor igual recorrió la distancia — driverPayout conserva el
+    // costo real del tarifario para que su ganancia no dependa de la promo.
     if (config.promo_enabled && customerEmail) {
       if (tryRedeemFreeDelivery_(customerEmail)) {
         deliveryFee = 0;
@@ -540,6 +545,7 @@ function action_orderCreate_(payload, sessionId, idToken) {
     items: JSON.stringify(resolvedItems),
     subtotal: subtotal,
     delivery_fee: deliveryFee,
+    driver_payout: driverPayout,
     total: subtotal + deliveryFee,
     notes: sanitizeSheetText_(payload.notes),
     order_type: payload.order_type || 'pickup',
@@ -565,7 +571,7 @@ function action_orderCreate_(payload, sessionId, idToken) {
     address_reference: sanitizeSheetText_(payload.address_reference)
   };
 
-  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference'];
+  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'driver_payout', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference'];
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
@@ -713,7 +719,8 @@ function action_driverPaymentsList_() {
       order_id: o.order_id,
       created_at: o.created_at,
       driver_id: o.driver_id || '',
-      driver_payment_status: o.driver_payment_status || 'pendiente'
+      driver_payment_status: o.driver_payment_status || 'pendiente',
+      driver_payout: o.driver_payout || 0
     }))
   };
 }
@@ -798,7 +805,6 @@ function action_orderGenerateDeliveryLink_(payload, user) {
 function action_deliveryGetByToken_(payload) {
   const found = requireDeliveryToken_(payload.order_id, payload.token);
   const get = (key) => found.row[found.headers.indexOf(key)];
-  const config = action_configRead_().config;
   const branches = readSheetAsObjects_('SUCURSALES');
   const branch = branches.find((b) => b.branch_id === get('branch_id')) || branches[0];
   return {
@@ -815,12 +821,12 @@ function action_deliveryGetByToken_(payload) {
       items: get('items'),
       total: get('total'),
       delivery_fee: get('delivery_fee'),
+      driver_payout: get('driver_payout'),
       cash_denomination: get('cash_denomination'),
       promo_applied: get('promo_applied') === true,
       address_reference: get('address_reference') || ''
     },
-    pickup_address: branch ? branch.address : '',
-    driver_commission: Number(config.driver_fixed_commission || 0)
+    pickup_address: branch ? branch.address : ''
   };
 }
 

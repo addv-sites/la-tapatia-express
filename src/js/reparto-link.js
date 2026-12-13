@@ -76,8 +76,12 @@
     document.getElementById('nav-waze').href = wazeUrl(order.delivery_address || '');
 
     // Desglose de dinero: lo que se cobra al cliente vs. lo que le corresponde
-    // al repartidor (comisión fija configurada en Repartidores). Si no hay
-    // comisión configurada, se muestra solo el cobro (comportamiento previo).
+    // al repartidor. La ganancia del repartidor es driver_payout — el costo
+    // de envío calculado por el tarifario de km al crear el pedido — no una
+    // comisión fija aparte. En un pedido de cortesía (promo_applied) el
+    // cliente paga delivery_fee=0 pero driver_payout conserva el costo real,
+    // así el repartidor cobra lo mismo aunque el negocio absorba el envío.
+    // Si es pickup (driver_payout = 0), se muestra solo el cobro.
     document.getElementById('money-card').classList.remove('hidden');
     document.getElementById('money-card').classList.add('flex');
     if (order.promo_applied) {
@@ -92,8 +96,8 @@
         (change > 0 ? ' — lleva ' + window.LTA_CATALOG.formatPrice(change) + ' de cambio.' : '.');
       note.classList.remove('hidden');
     }
-    if (data.driver_commission) {
-      const commission = Number(data.driver_commission);
+    const commission = Number(order.driver_payout || 0);
+    if (commission > 0) {
       const handover = Number(order.total) - commission;
       document.getElementById('handover-row').classList.remove('hidden');
       document.getElementById('handover-row').classList.add('flex');

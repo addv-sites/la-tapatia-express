@@ -34,9 +34,10 @@ Después de crear los encabezados, **carga el menú real** copiando los producto
 
 ### `PEDIDOS`
 ```
-order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status	address_reference
+order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	driver_payout	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status	address_reference
 ```
 `delivery_token`/`delivery_token_status` son del link de reparto sin login ("Generar link de reparto" en Gestión de Pedidos) — se llenan solos, no captures nada a mano.
+`driver_payout` es lo que gana el repartidor por ese envío (tarifario de km calculado al crear el pedido) — se conserva aunque `delivery_fee` quede en 0 por una promo de envío gratis, porque el repartidor igual hizo el viaje.
 Se llena sola — el sitio escribe aquí en cada pedido. No captures nada a mano salvo que quieras crear un pedido de prueba.
 
 ### `SUCURSALES`
@@ -51,13 +52,13 @@ Carga **una fila** con la sucursal Morelia:
 
 ### `CONFIG`
 ```
-delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	driver_fixed_commission	delivery_whatsapp_number	legal_entity_name	terms_version	promo_enabled	promo_orders_threshold
+delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	delivery_whatsapp_number	legal_entity_name	terms_version	promo_enabled	promo_orders_threshold
 ```
 `delivery_whatsapp_number` es el WhatsApp del servicio de reparto externo — ahí se mandan los links de "Generar link de reparto". Se edita desde `/admin/config-envio/` (pestaña Repartidores). `promo_enabled`/`promo_orders_threshold` son del sistema de promociones automáticas (envío gratis cada N pedidos entregados seguidos) — se editan desde `/admin/clientes/`.
 `legal_entity_name` y `terms_version` alimentan `/legal/` (Aviso de Privacidad + Términos) y el modal de aceptación del checkout — mientras `legal_entity_name` esté vacío, la página legal muestra un aviso de "dato pendiente de configurar" en vez de inventar un nombre. Sube `terms_version` (ej. de `2026-10-05-v1` a `2026-11-01-v2`) cada vez que cambies el texto legal para que se vuelva a pedir aceptación a todos los clientes.
 **Importante:** esta hoja necesita **una fila de datos ya creada** (fila 2) antes de usar el admin — si la dejas vacía, `config.update` truena con "Hoja CONFIG sin fila de datos". Llena una fila con valores iniciales (los puedes ajustar después desde `/admin/config-envio/`), por ejemplo:
 ```
-TRUE	[{"km":1,"cost":40},{"km":2,"cost":45},{"km":3,"cost":50}]	10	30	20
+TRUE	[{"km":1,"cost":40},{"km":2,"cost":45},{"km":3,"cost":50}]	10	30
 ```
 `delivery_tariff_table` es un **JSON** (texto plano en una sola celda): un arreglo de `{"km":N,"cost":M}`, uno por cada kilómetro completo. Se edita cómodamente desde `/admin/config-envio/` (tabla con botón "Agregar escalón") — no hace falta tocar el JSON a mano salvo para la carga inicial. `delivery_extra_km_cost` aplica a distancias más allá del último km de la tabla; `delivery_max_km` es la distancia tope — pasándola, el sitio no ofrece entrega a domicilio para esa dirección.
 

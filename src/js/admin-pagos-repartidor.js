@@ -1,7 +1,6 @@
 (function () {
   let idToken = null;
   let drivers = [];
-  let commission = 0;
 
   const UNASSIGNED_KEY = '__sin_repartidor__';
 
@@ -58,9 +57,13 @@
     updateGrandTotal(orders);
   }
 
+  function sumPayout(orders) {
+    return orders.reduce((sum, o) => sum + Number(o.driver_payout || 0), 0);
+  }
+
   function updateGrandTotal(orders) {
     const pending = orders.filter((o) => o.driver_payment_status !== 'pagado');
-    document.getElementById('grand-total').textContent = money(pending.length * commission);
+    document.getElementById('grand-total').textContent = money(sumPayout(pending));
     document.getElementById('grand-count').textContent = pending.length + (pending.length === 1 ? ' envío' : ' envíos');
   }
 
@@ -68,7 +71,7 @@
     const label = driverLabel(key);
     const unassigned = key === UNASSIGNED_KEY;
     const pendingItems = items.filter((o) => o.driver_payment_status !== 'pagado');
-    const debt = pendingItems.length * commission;
+    const debt = sumPayout(pendingItems);
 
     const card = document.createElement('div');
     card.className = 'bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex flex-col gap-2.5' +
@@ -133,7 +136,7 @@
     const isPaid = order.driver_payment_status === 'pagado';
     row.innerHTML =
       '<span class="text-on-surface-variant">' + order.order_id + ' · ' + String(order.created_at).slice(0, 10) + '</span>' +
-      '<span class="font-bold">' + money(commission) + '</span>';
+      '<span class="font-bold">' + money(order.driver_payout || 0) + '</span>';
 
     const pill = document.createElement('button');
     pill.type = 'button';
@@ -190,12 +193,8 @@
         document.getElementById('auth-gate').classList.add('hidden');
         document.getElementById('admin-content').classList.remove('hidden');
         try {
-          const [driversData, configData] = await Promise.all([
-            window.LTA_API.callAction('driver.listAll', {}, token),
-            window.LTA_API.callAction('config.read', {}, token)
-          ]);
+          const driversData = await window.LTA_API.callAction('driver.listAll', {}, token);
           drivers = driversData.drivers || [];
-          commission = Number((configData.config || {}).driver_fixed_commission || 0);
           await loadAndRender();
         } catch (err) {
           document.getElementById('admin-content').classList.add('hidden');

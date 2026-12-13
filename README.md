@@ -40,9 +40,9 @@ Indexables: las 4 están en `sitemap.xml` y **no** llevan meta `robots`.
 |---|---|---|
 | https://addv-sites.github.io/la-tapatia-express/repartidor/ | Pedidos disponibles, ficha del pedido, mapa de la entrega, cambio de estado (`en_reparto` → `entregado`), reporte de incidencia. | `driver.myOrders`, `driver.pingLocation`, `order.updateStatus`, `incident.report` |
 | https://addv-sites.github.io/la-tapatia-express/repartidor/entregas/ | Entregas asignadas al repartidor con su historial de estado. | `driver.myDeliveries` |
-| https://addv-sites.github.io/la-tapatia-express/repartidor/ganancias/ | Ganancias calculadas contra `driver_fixed_commission` de CONFIG. | `driver.myDeliveries`, `config.read` |
+| https://addv-sites.github.io/la-tapatia-express/repartidor/ganancias/ | Ganancias sumando `driver_payout` (PEDIDOS) de sus entregas — el costo de envío calculado por el tarifario de km al crear cada pedido, no una comisión fija. | `driver.myDeliveries` |
 | https://addv-sites.github.io/la-tapatia-express/repartidor/perfil/ | Perfil del repartidor. Solo el gate de acceso, sin llamadas a la API. | — |
-| https://addv-sites.github.io/la-tapatia-express/repartidor/d/?o=...&t=... | Acceso sin login a un solo pedido vía link temporal (botón "Generar link de reparto" en Gestión de Pedidos). Mismo flujo de entrega que `/repartidor/` + total a cobrar y comisión del repartidor; deja de funcionar en cuanto el pedido se marca `entregado`. | `delivery.getByToken`, `driver.pingLocation`, `order.updateStatus`, `incident.report` |
+| https://addv-sites.github.io/la-tapatia-express/repartidor/d/?o=...&t=... | Acceso sin login a un solo pedido vía link temporal (botón "Generar link de reparto" en Gestión de Pedidos). Mismo flujo de entrega que `/repartidor/` + total a cobrar, entrega al negocio y ganancia del repartidor (`driver_payout`); deja de funcionar en cuanto el pedido se marca `entregado`. | `delivery.getByToken`, `driver.pingLocation`, `order.updateStatus`, `incident.report` |
 
 `noindex, nofollow` en las 5. `driver.pingLocation` es la única superficie que emite geolocalización
 del repartidor; se envía al backend, nunca a un tercero. El acceso de `/repartidor/d/` es por posesión
@@ -57,7 +57,7 @@ del link (token largo, de un solo pedido, se invalida al entregar) en vez de cue
 | https://addv-sites.github.io/la-tapatia-express/admin/catalogo/ | KPIs (platillos registrados / precios pendientes), alta de platillo, **subida de fotos a Drive**, edición y aprobación de precios, activar/desactivar platillo, sembrar catálogo desde el snapshot. | `catalog.readAll`, `catalog.create`, `catalog.updatePrice`, `catalog.approvePrice`, `catalog.toggleAvailability`, `catalog.uploadPhoto`, `catalog.seed` |
 | https://addv-sites.github.io/la-tapatia-express/admin/pedidos/ | KDS de comandas en vivo, asignación de repartidor, cambio de status del enum (`pendiente→confirmado→en_cocina→listo→entregado`), y baja de pedido. | `order.list`, `order.assignDriver`, `order.updateStatus`, `order.delete`, `driver.list` |
 | https://addv-sites.github.io/la-tapatia-express/admin/clientes/ | Directorio de clientes (lista + perfil + historial de pedidos), buscador, exportar CSV (presets + selección personalizada de columnas). | `client.listAll`, `client.orders` |
-| https://addv-sites.github.io/la-tapatia-express/admin/config-envio/ | Tarifas por zona Z1/Z2/Z3, `driver_fixed_commission`, interruptor `delivery_enabled`, horario del negocio. | `config.read`, `config.update` |
+| https://addv-sites.github.io/la-tapatia-express/admin/config-envio/ | Tarifario de envío por km, interruptor `delivery_enabled`, horario del negocio. | `config.read`, `config.update` |
 
 `noindex, nofollow` en las 4. Las tres de trabajo están enlazadas entre sí en la barra superior
 (catalogo ↔ pedidos ↔ config. envío), y la sesión se conserva en `sessionStorage` para no
