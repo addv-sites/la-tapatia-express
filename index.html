@@ -93,17 +93,19 @@
     </div>
   </div>
 
-  <section aria-labelledby="hero-heading" class="relative w-full overflow-hidden px-margin pt-4 pb-2">
-    <div class="relative w-full rounded-2xl overflow-hidden shadow-lg bg-surface-container-highest">
-      <div class="relative w-full aspect-[4/3] xs:aspect-[16/11] bg-chile-dark">
+  <div class="lg:max-w-[1360px] lg:mx-auto lg:px-margin-desktop lg:w-full">
+
+  <section aria-labelledby="hero-heading" class="relative w-full overflow-hidden px-margin lg:px-0 pt-4 pb-2">
+    <div class="relative w-full rounded-2xl overflow-hidden shadow-lg bg-surface-container-highest lg:flex lg:items-stretch">
+      <div class="relative w-full aspect-[4/3] xs:aspect-[16/11] lg:aspect-auto lg:w-1/2 lg:shrink-0 bg-chile-dark">
         <img alt="Torta ahogada tradicional de La Tapatía Express servida en plato hondo, bañada en salsa roja" width="1600" height="900" fetchpriority="high" class="w-full h-full object-cover select-none" src="assets/img/hero.jpg">
-        <div class="absolute inset-0 bg-gradient-to-t from-chile-dark/95 via-chile-dark/40 to-transparent"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-chile-dark/95 via-chile-dark/40 to-transparent lg:bg-gradient-to-r"></div>
       </div>
-      <div class="p-4 xs:p-5 flex flex-col gap-3 bg-chile-dark text-on-primary">
-        <h1 class="font-display-hero-mobile text-display-hero-mobile leading-tight font-extrabold tracking-tight" id="hero-heading">El sabor tradicional de Guadalajara en Morelia</h1>
-        <p class="font-body-md text-body-md text-primary-fixed leading-snug">Birote salado crujiente, carnitas tiernas y la auténtica salsa de chile de árbol yahualica.</p>
+      <div class="p-4 xs:p-5 lg:p-10 lg:w-1/2 flex flex-col gap-3 lg:justify-center bg-chile-dark text-on-primary">
+        <h1 class="font-display-hero-mobile text-display-hero-mobile lg:font-display-hero lg:text-display-hero leading-tight font-extrabold tracking-tight" id="hero-heading">El sabor tradicional de Guadalajara en Morelia</h1>
+        <p class="font-body-md text-body-md text-primary-fixed leading-snug lg:max-w-[38ch]">Birote salado crujiente, carnitas tiernas y la auténtica salsa de chile de árbol yahualica.</p>
         <div class="pt-2 flex flex-col xs:flex-row gap-2.5">
-          <a class="w-full min-h-[48px] px-4 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98] transition-transform duration-150" href="menu/">
+          <a class="w-full xs:w-auto min-h-[48px] px-4 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98] transition-transform duration-150" href="menu/">
             <span>Ver Menú Completo</span>
             <svg class="w-[18px] h-[18px]" aria-hidden="true"><use href="assets/icons/sprite.svg#icon-arrow-right"/></svg>
           </a>
@@ -113,11 +115,11 @@
   </section>
 
   <section aria-label="Categorías del Menú" class="w-full pt-4 pb-2">
-    <div class="px-margin flex items-center justify-between mb-2">
+    <div class="px-margin lg:px-0 flex items-center justify-between mb-2">
       <h2 class="font-headline-sm text-headline-sm text-on-surface">Explora por categoría</h2>
       <span class="font-label-sm text-label-sm text-on-surface-variant font-medium">6 secciones</span>
     </div>
-    <div class="flex items-center gap-2.5 overflow-x-auto px-margin pb-2 pt-1 no-scrollbar scroll-smooth">
+    <div class="flex items-center gap-2.5 overflow-x-auto px-margin lg:px-0 pb-2 pt-1 no-scrollbar scroll-smooth">
       <a href="menu/#tortas" class="shrink-0 flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-primary text-on-primary shadow-sm font-label-md text-label-md active:scale-95 transition-transform">
         <svg class="w-[18px] h-[18px]" aria-hidden="true"><use href="assets/icons/sprite.svg#icon-taco"/></svg><span>Tortas</span>
       </a>
@@ -139,7 +141,7 @@
     </div>
   </section>
 
-  <section aria-labelledby="favoritos-heading" class="w-full px-margin py-3">
+  <section aria-labelledby="favoritos-heading" class="w-full px-margin lg:px-0 py-3">
     <div class="flex items-center justify-between mb-3">
       <div>
         <h2 class="font-headline-md text-headline-md text-on-surface" id="favoritos-heading">Favoritos de la Casa</h2>
@@ -147,21 +149,21 @@
       </div>
       <a class="font-label-sm text-label-sm text-primary font-bold uppercase tracking-wider" href="menu/">Ver todo</a>
     </div>
-    <div id="favoritos-list" class="flex flex-col gap-4">
+    <div id="favoritos-list" class="flex flex-col gap-4 lg:grid lg:grid-cols-3">
       <div class="skeleton rounded-2xl h-64"></div>
       <div class="skeleton rounded-2xl h-64"></div>
       <div class="skeleton rounded-2xl h-64"></div>
     </div>
   </section>
 
-  <section aria-labelledby="proceso-heading" class="w-full px-margin py-4 mt-2">
+  <section aria-labelledby="proceso-heading" class="w-full px-margin lg:px-0 py-4 mt-2">
     <div class="bg-crema-surface rounded-2xl p-5 shadow-sm flex flex-col gap-4">
       <div>
         <span class="font-label-sm text-label-sm text-primary uppercase font-bold tracking-wider">Sin complicaciones</span>
         <h2 class="font-headline-md text-headline-md text-on-surface mt-0.5" id="proceso-heading">Cómo funciona tu pedido</h2>
         <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Directo de la cocina a tu mesa sin intermediarios</p>
       </div>
-      <div class="flex flex-col gap-3.5">
+      <div class="flex flex-col gap-3.5 lg:grid lg:grid-cols-3">
         <div class="flex items-start gap-3 bg-surface-container-lowest p-3.5 rounded-xl">
           <div class="w-8 h-8 rounded-full bg-primary-fixed text-on-primary-fixed font-headline-sm text-headline-sm flex items-center justify-center shrink-0">1</div>
           <div class="flex flex-col">
@@ -187,7 +189,7 @@
     </div>
   </section>
 
-  <section aria-labelledby="ubicacion-heading" class="w-full px-margin py-4">
+  <section aria-labelledby="ubicacion-heading" class="w-full px-margin lg:px-0 py-4 lg:max-w-xl lg:mx-auto">
     <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex flex-col gap-3">
       <div class="flex items-center gap-2">
         <div class="w-9 h-9 rounded-full bg-primary-fixed flex items-center justify-center text-primary shrink-0">
@@ -212,7 +214,7 @@
     </div>
   </section>
 
-  <footer class="w-full px-margin pt-2 pb-6 flex flex-col items-center text-center gap-3">
+  <footer class="w-full px-margin lg:px-0 pt-2 pb-6 flex flex-col items-center text-center gap-3">
     <div class="flex items-center gap-4">
       <a aria-label="Facebook oficial La Tapatía Express" class="w-10 h-10 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center hover:text-primary transition-colors" href="https://www.facebook.com/Latapatiaahogadas" rel="noopener noreferrer" target="_blank">
         <svg class="w-5 h-5" aria-hidden="true"><use href="assets/icons/sprite.svg#icon-facebook"/></svg>
@@ -225,6 +227,8 @@
       Precios base de catálogo mostrados requieren validación de cocina antes del cobro final. La Tapatía Express • Sabor de Guadalajara en Morelia.
     </p>
   </footer>
+
+  </div>
 
   <!-- Bottom sheet de personalización rápida -->
   <div aria-hidden="true" class="fixed inset-0 z-50 pointer-events-none opacity-0 transition-opacity duration-[400ms]" id="customizer-drawer">
