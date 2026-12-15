@@ -808,8 +808,32 @@
       successEl.classList.remove('hidden');
       successEl.classList.add('flex');
       document.getElementById('success-folio').textContent = folio;
-      document.getElementById('success-tracking-link').href =
-        '../cuenta/rastreo/?folio=' + encodeURIComponent(folio) + '&tel=' + encodeURIComponent(customer.phone);
+      const trackingUrl = new URL('../cuenta/rastreo/?folio=' + encodeURIComponent(folio) + '&tel=' + encodeURIComponent(customer.phone), location.href).href;
+      document.getElementById('success-tracking-link').href = trackingUrl;
+
+      const saveTrackingResult = document.getElementById('save-tracking-result');
+      document.getElementById('btn-save-tracking').addEventListener('click', async () => {
+        saveTrackingResult.textContent = '';
+        const shareData = {
+          title: 'Mi pedido La Tapatía Express',
+          text: 'Así sigo mi pedido ' + folio + ':',
+          url: trackingUrl
+        };
+        if (navigator.share) {
+          try {
+            await navigator.share(shareData);
+          } catch (err) {
+            if (err.name !== 'AbortError') saveTrackingResult.textContent = 'No se completó — inténtalo de nuevo.';
+          }
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(trackingUrl);
+          saveTrackingResult.textContent = '✓ Link copiado — pégalo donde lo vuelvas a encontrar fácil.';
+        } catch (err) {
+          saveTrackingResult.textContent = 'No se pudo copiar — anota tu folio: ' + folio;
+        }
+      });
 
       // El fee de envío se calcula server-side (geocoding + zona) — aquí solo
       // mostramos lo que Code.gs ya regresó en la respuesta de order.create.
