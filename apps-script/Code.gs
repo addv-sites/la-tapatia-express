@@ -600,7 +600,11 @@ function action_orderCreate_(payload, sessionId, idToken) {
     payment_status: paymentStatus
   };
 
-  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'driver_payout', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference', 'payment_method', 'payment_reference', 'payment_status'];
+  // Este orden debe calzar EXACTO con el de las columnas reales en la hoja
+  // PEDIDOS (appendRow_ escribe por posición, no por nombre de encabezado) —
+  // confirmado contra la hoja real del negocio, no es el orden "limpio" que
+  // uno esperaría a simple vista.
+  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'source', 'whatsapp_sent', 'internal_notes', 'delivery_token', 'delivery_token_status', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference', 'driver_payout', 'payment_method', 'payment_reference', 'payment_status'];
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
