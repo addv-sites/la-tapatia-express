@@ -34,6 +34,12 @@
       '    <a href="https://wa.me/' + String(order.customer_phone).replace(/\D/g, '') + '" target="_blank" rel="noopener" aria-label="Escribir al cliente por WhatsApp" class="text-whatsapp-green"><svg class="w-5 h-5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-whatsapp"/></svg></a>' +
       '  </div>' +
       '</div>' +
+      (order.payment_method === 'transferencia'
+        ? '<div class="rounded-lg ' + (order.payment_status === 'reportado' ? 'bg-tertiary-container/20 text-on-tertiary-container' : 'bg-secondary-container/20 text-on-secondary-container') + ' px-3 py-2 flex items-center gap-2 font-label-sm text-label-sm font-bold">' +
+          '  <span aria-hidden="true">💳</span>' +
+          '  Transferencia (' + window.LTA_ESCAPE.html(order.payment_reference || '') + ') — ' + (order.payment_status === 'reportado' ? 'cliente reportó pago, checa tu banco' : 'pendiente de pago') +
+          '</div>'
+        : '') +
       (order.promo_applied
         ? '<div class="rounded-lg bg-tertiary text-on-tertiary px-3 py-2 flex items-center gap-2 font-label-sm text-label-sm font-bold">' +
           '  <svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-cake"/></svg>' +

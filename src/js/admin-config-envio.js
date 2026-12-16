@@ -95,6 +95,9 @@
     document.getElementById('cfg-delivery-whatsapp').value = config.delivery_whatsapp_number || '';
     document.getElementById('cfg-legal-entity-name').value = config.legal_entity_name || '';
     document.getElementById('cfg-terms-version').value = config.terms_version || '';
+    document.getElementById('cfg-bank-name').value = config.bank_account_name || '';
+    document.getElementById('cfg-bank-bank').value = config.bank_account_bank || '';
+    document.getElementById('cfg-bank-number').value = config.bank_account_number || '';
     DAYS.forEach((d) => {
       document.getElementById('cfg-hours-' + d.key + '-open').value = config['hours_' + d.key + '_open'] || '';
       document.getElementById('cfg-hours-' + d.key + '-close').value = config['hours_' + d.key + '_close'] || '';
@@ -108,7 +111,10 @@
       delivery_max_km: Number(document.getElementById('cfg-max-km').value),
       delivery_whatsapp_number: document.getElementById('cfg-delivery-whatsapp').value.trim(),
       legal_entity_name: document.getElementById('cfg-legal-entity-name').value.trim(),
-      terms_version: document.getElementById('cfg-terms-version').value.trim()
+      terms_version: document.getElementById('cfg-terms-version').value.trim(),
+      bank_account_name: document.getElementById('cfg-bank-name').value.trim(),
+      bank_account_bank: document.getElementById('cfg-bank-bank').value.trim(),
+      bank_account_number: document.getElementById('cfg-bank-number').value.trim()
     };
     DAYS.forEach((d) => {
       payload['hours_' + d.key + '_open'] = document.getElementById('cfg-hours-' + d.key + '-open').value;
@@ -193,24 +199,15 @@
   }
 
   function showTab(which) {
-    const panelEnvio = document.getElementById('panel-envio');
-    const panelHorario = document.getElementById('panel-horario');
-    const panelRepartidores = document.getElementById('panel-repartidores');
-    const tabEnvio = document.getElementById('tab-envio');
-    const tabHorario = document.getElementById('tab-horario');
-    const tabRepartidores = document.getElementById('tab-repartidores');
-    panelEnvio.style.display = which === 'envio' ? 'flex' : 'none';
-    panelHorario.style.display = which === 'horario' ? 'flex' : 'none';
-    panelRepartidores.style.display = which === 'repartidores' ? 'flex' : 'none';
-    tabEnvio.classList.toggle('bg-primary-fixed', which === 'envio');
-    tabEnvio.classList.toggle('text-on-primary-fixed', which === 'envio');
-    tabEnvio.classList.toggle('text-on-surface-variant', which !== 'envio');
-    tabHorario.classList.toggle('bg-primary-fixed', which === 'horario');
-    tabHorario.classList.toggle('text-on-primary-fixed', which === 'horario');
-    tabHorario.classList.toggle('text-on-surface-variant', which !== 'horario');
-    tabRepartidores.classList.toggle('bg-primary-fixed', which === 'repartidores');
-    tabRepartidores.classList.toggle('text-on-primary-fixed', which === 'repartidores');
-    tabRepartidores.classList.toggle('text-on-surface-variant', which !== 'repartidores');
+    const panels = { envio: 'panel-envio', horario: 'panel-horario', repartidores: 'panel-repartidores', pago: 'panel-pago' };
+    const tabs = { envio: 'tab-envio', horario: 'tab-horario', repartidores: 'tab-repartidores', pago: 'tab-pago' };
+    Object.keys(panels).forEach((key) => {
+      document.getElementById(panels[key]).style.display = which === key ? 'flex' : 'none';
+      const tab = document.getElementById(tabs[key]);
+      tab.classList.toggle('bg-primary-fixed', which === key);
+      tab.classList.toggle('text-on-primary-fixed', which === key);
+      tab.classList.toggle('text-on-surface-variant', which !== key);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -225,6 +222,7 @@
     document.getElementById('tab-envio').addEventListener('click', () => showTab('envio'));
     document.getElementById('tab-horario').addEventListener('click', () => showTab('horario'));
     document.getElementById('tab-repartidores').addEventListener('click', () => showTab('repartidores'));
+    document.getElementById('tab-pago').addEventListener('click', () => showTab('pago'));
     window.LTA_AUTH_GATE.wireSignOutButton(document.getElementById('btn-signout-header'));
 
     document.getElementById('btn-add-driver').addEventListener('click', openAddDriverModal_);
@@ -244,7 +242,7 @@
         document.getElementById('admin-content').classList.remove('hidden');
         document.getElementById('save-bar').classList.remove('hidden');
         try {
-          const data = await window.LTA_API.callAction('config.read', {}, idToken);
+          const data = await window.LTA_API.callAction('config.readFull', {}, idToken);
           fill(data.config || {});
         } catch (err) {
           window.LTA_TOAST.show('No se pudo cargar la config actual: ' + err.message, 'error');

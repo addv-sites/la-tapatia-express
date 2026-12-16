@@ -391,6 +391,22 @@ function action_configRead_() {
   return { config: config };
 }
 
+/**
+ * Versión pública de config.read (se llama sin login desde cualquier página)
+ * — nunca debe incluir los datos de la cuenta bancaria. Esos solo se exponen
+ * en order.create (justo tras crear un pedido por transferencia) y en
+ * order.trackingRead (mientras el pago siga pendiente), nunca de forma
+ * permanente a cualquier visitante.
+ */
+function action_configReadPublic_() {
+  const full = action_configRead_().config;
+  const filtered = Object.assign({}, full);
+  delete filtered.bank_account_name;
+  delete filtered.bank_account_bank;
+  delete filtered.bank_account_number;
+  return { config: filtered };
+}
+
 function action_configUpdate_(payload, user) {
   return withLock_(() => {
     const sh = sheet_('CONFIG');
@@ -475,6 +491,9 @@ function action_orderCreate_(payload, sessionId, idToken) {
   if (payload.clientLoadedAt && (Date.now() - Number(payload.clientLoadedAt)) < MIN_SUBMIT_MS) {
     throw new Error('Solicitud rechazada');
   }
+  if (payload.payment_method !== 'efectivo' && payload.payment_method !== 'transferencia') {
+    throw new Error('Falta elegir la forma de pago');
+  }
 
   // El email del cliente nunca se toma del payload declarado por el
   // navegador — solo del token de Google verificado, si vino uno.
@@ -536,6 +555,13 @@ function action_orderCreate_(payload, sessionId, idToken) {
   const resolvedItems = resolveOrderItems_(payload.items);
   const subtotal = resolvedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
 
+  // Referencia de transferencia = el folio sin símbolos — ya es único, y
+  // facilita conciliar el estado de cuenta contra el pedido sin inventar
+  // un segundo identificador.
+  const paymentMethod = payload.payment_method;
+  const paymentReference = paymentMethod === 'transferencia' ? folio.replace(/[^A-Za-z0-9]/g, '') : '';
+  const paymentStatus = paymentMethod === 'transferencia' ? 'pendiente' : '';
+
   const order = {
     order_id: folio,
     created_at: Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
@@ -568,14 +594,25 @@ function action_orderCreate_(payload, sessionId, idToken) {
     reject_reason: '',
     promo_applied: promoApplied,
     driver_payment_status: '',
-    address_reference: sanitizeSheetText_(payload.address_reference)
+    address_reference: sanitizeSheetText_(payload.address_reference),
+    payment_method: paymentMethod,
+    payment_reference: paymentReference,
+    payment_status: paymentStatus
   };
 
-  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'driver_payout', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference'];
+  const headers = ['order_id', 'created_at', 'customer_name', 'customer_phone', 'customer_email', 'items', 'subtotal', 'delivery_fee', 'driver_payout', 'total', 'notes', 'order_type', 'delivery_address', 'delivery_zone', 'delivery_lat', 'delivery_lng', 'cash_denomination', 'branch_id', 'status', 'driver_id', 'driver_lat', 'driver_lng', 'driver_ping_at', 'delivery_token', 'delivery_token_status', 'source', 'whatsapp_sent', 'internal_notes', 'reject_reason', 'promo_applied', 'driver_payment_status', 'address_reference', 'payment_method', 'payment_reference', 'payment_status'];
   appendRow_('PEDIDOS', order, headers);
   logAudit_(payload.customer_email || 'invitado', 'order.create', 'PEDIDOS', folio, null, order);
 
-  return { order_id: folio, subtotal: subtotal, delivery_fee: deliveryFee, delivery_zone: deliveryZone, total: order.total, promo_applied: promoApplied };
+  const response = { order_id: folio, subtotal: subtotal, delivery_fee: deliveryFee, delivery_zone: deliveryZone, total: order.total, promo_applied: promoApplied, payment_method: paymentMethod };
+  if (paymentMethod === 'transferencia') {
+    const config = action_configRead_().config;
+    response.payment_reference = paymentReference;
+    response.bank_account_name = config.bank_account_name || '';
+    response.bank_account_bank = config.bank_account_bank || '';
+    response.bank_account_number = config.bank_account_number || '';
+  }
+  return response;
 }
 
 /** Consume un crédito de envío gratis si el cliente tiene alguno disponible. Devuelve true si lo aplicó. */
@@ -962,17 +999,49 @@ function action_orderTrackingRead_(payload) {
   if (!payload.customer_phone || String(get('customer_phone')) !== String(payload.customer_phone)) {
     throw new Error('No autorizado');
   }
-  return {
-    order: {
-      order_id: get('order_id'),
-      status: get('status'),
-      total: get('total'),
-      subtotal: get('subtotal'),
-      delivery_fee: get('delivery_fee'),
-      order_type: get('order_type'),
-      items: get('items')
-    }
+  const order = {
+    order_id: get('order_id'),
+    status: get('status'),
+    total: get('total'),
+    subtotal: get('subtotal'),
+    delivery_fee: get('delivery_fee'),
+    order_type: get('order_type'),
+    items: get('items'),
+    payment_method: get('payment_method') || ''
   };
+  // Los datos bancarios y la referencia solo se vuelven a mostrar mientras el
+  // pago siga pendiente — en cuanto el cliente confirma "Ya pagué"
+  // (order.reportPayment) desaparecen también de esta misma consulta, no
+  // solo de la pantalla que ya tenía abierta.
+  if (order.payment_method === 'transferencia' && get('payment_status') === 'pendiente') {
+    const config = action_configRead_().config;
+    order.payment_reference = get('payment_reference') || '';
+    order.bank_account_name = config.bank_account_name || '';
+    order.bank_account_bank = config.bank_account_bank || '';
+    order.bank_account_number = config.bank_account_number || '';
+  }
+  return { order: order };
+}
+
+/** Cliente confirma que ya hizo la transferencia — folio+teléfono como llave, igual que order.trackingRead. Oculta los datos bancarios del lado del cliente desde ese momento. */
+function action_orderReportPayment_(payload) {
+  return withLock_(() => {
+    const found = findOrderRow_(payload.order_id);
+    if (!found) throw new Error('Pedido no encontrado');
+    if (!payload.customer_phone || String(found.row[found.headers.indexOf('customer_phone')]) !== String(payload.customer_phone)) {
+      throw new Error('No autorizado');
+    }
+    const statusCol = found.headers.indexOf('payment_status');
+    if (statusCol < 0) throw new Error('Falta la columna "payment_status" en la hoja — revisa el esquema.');
+    if (found.row[statusCol] !== 'pendiente') return { ok: true }; // ya estaba reportado — idempotente
+    sh_setPaymentStatus_(found, 'reportado');
+    return { ok: true };
+  });
+}
+
+function sh_setPaymentStatus_(found, status) {
+  const sh = sheet_('PEDIDOS');
+  sh.getRange(found.rowIndex, requireCol_(found.headers, 'payment_status')).setValue(status);
 }
 
 function action_catalogUpdatePrice_(payload, user) {
@@ -1523,9 +1592,11 @@ const PUBLIC_ACTIONS = ['catalog.read', 'config.read', 'order.create', 'order.tr
 function route_(action, payload, idToken, sessionId) {
   switch (action) {
     case 'catalog.read': return action_catalogRead_();
-    case 'config.read': return action_configRead_();
+    case 'config.read': return action_configReadPublic_();
+    case 'config.readFull': return action_configRead_(requireRole_(idToken, 'STAFF'));
     case 'order.create': return action_orderCreate_(payload, sessionId, idToken);
     case 'order.trackingRead': return action_orderTrackingRead_(payload);
+    case 'order.reportPayment': return action_orderReportPayment_(payload);
     case 'geo.reverseGeocode': return action_geoReverseGeocode_(payload, sessionId);
     case 'geo.search': return action_geoSearch_(payload, sessionId);
     case 'delivery.quote': return action_deliveryQuote_(payload);

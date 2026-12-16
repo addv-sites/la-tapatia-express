@@ -16,6 +16,11 @@
     return checked ? checked.value : 'pickup';
   }
 
+  function currentPaymentMethod() {
+    const checked = document.querySelector('input[name="payment_method"]:checked');
+    return checked ? checked.value : '';
+  }
+
   // Visor de imagen a detalle: tap en la miniatura abre grande + descripción.
   // El botón atrás del navegador/celular también lo cierra (popstate), en
   // vez de sacar al usuario de la página.
@@ -569,7 +574,7 @@
     function updateSubmitState() {
       const isDelivery = currentOrderType() === 'delivery';
       const addressOk = !isDelivery || addressLocked || addressState === 'ok' || addressState === 'approx';
-      submitBtn.disabled = !cartHasItems || !addressOk || (isDelivery && deliveryUnavailable);
+      submitBtn.disabled = !cartHasItems || !addressOk || !currentPaymentMethod() || (isDelivery && deliveryUnavailable);
     }
     window.LTA_updateSubmitState = updateSubmitState;
 
@@ -625,6 +630,7 @@
     window.LTA_CART_FLY.setBadge(document.getElementById('nav-cart-badge'), window.LTA_CART.count());
 
     orderTypeRadios.forEach((r) => r.addEventListener('change', renderCart));
+    document.querySelectorAll('input[name="payment_method"]').forEach((r) => r.addEventListener('change', updateSubmitState));
     document.addEventListener('cart-changed', renderCart);
 
     /** Salida directa cuando la búsqueda no encontró nada — evita que el cliente se quede solo con "arrastra el pin" como única pista. */
@@ -796,7 +802,8 @@
         lat: document.getElementById('field-address-lat').value,
         lng: document.getElementById('field-address-lng').value,
         notes: document.getElementById('field-notes').value.trim(),
-        orderType: currentOrderType()
+        orderType: currentOrderType(),
+        paymentMethod: currentPaymentMethod()
       };
 
       let result;
@@ -811,6 +818,7 @@
           delivery_lat: customer.lat,
           delivery_lng: customer.lng,
           notes: customer.notes,
+          payment_method: customer.paymentMethod,
           items: items
         }, currentIdToken);
       } catch (err) {
@@ -861,6 +869,82 @@
           saveTrackingResult.textContent = 'No se pudo copiar — anota tu folio: ' + folio;
         }
       });
+
+      if (result.payment_method === 'transferencia') {
+        const transferEl = document.getElementById('success-payment-transfer');
+        transferEl.classList.remove('hidden');
+        transferEl.classList.add('flex');
+        document.getElementById('transfer-reference').textContent = result.payment_reference || '';
+        document.getElementById('transfer-name').textContent = result.bank_account_name || '';
+        document.getElementById('transfer-bank').textContent = result.bank_account_bank || '';
+        document.getElementById('transfer-number').textContent = result.bank_account_number || '';
+
+        const fullText = 'Referencia: ' + (result.payment_reference || '') +
+          '\nTitular: ' + (result.bank_account_name || '') +
+          '\nBanco: ' + (result.bank_account_bank || '') +
+          '\nCLABE/tarjeta: ' + (result.bank_account_number || '') +
+          '\nMonto: ' + window.LTA_CATALOG.formatPrice(result.total);
+        const autoNote = document.getElementById('transfer-autocopy-note');
+        navigator.clipboard.writeText(fullText)
+          .then(() => { autoNote.textContent = 'Ya lo copiamos por ti al portapapeles.'; })
+          .catch(() => { /* el navegador bloqueó el copiado sin un toque directo — los botones de abajo sí funcionan */ });
+
+        document.querySelectorAll('.transfer-copy-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const value = document.getElementById(btn.dataset.target).textContent;
+            try {
+              await navigator.clipboard.writeText(value);
+              const original = btn.textContent;
+              btn.textContent = '✓';
+              setTimeout(() => { btn.textContent = original; }, 1400);
+            } catch (err) { /* permiso de portapapeles bloqueado en este contexto */ }
+          });
+        });
+
+        const yaPagueBtn = document.getElementById('btn-ya-pague');
+        const yaPagueZone = document.getElementById('ya-pague-zone');
+        yaPagueBtn.addEventListener('click', () => {
+          yaPagueZone.innerHTML =
+            '<div class="flex flex-col gap-2 p-3 bg-surface-container rounded-lg mt-1">' +
+            '  <p class="font-body-sm text-[12.5px] font-bold text-on-surface">¿Ya hiciste la transferencia de ' + window.LTA_CATALOG.formatPrice(result.total) + '?</p>' +
+            '  <div class="flex gap-2">' +
+            '    <button type="button" id="ya-pague-no" class="flex-1 min-h-[40px] rounded-lg bg-surface-container-high text-on-surface font-label-sm text-label-sm font-bold">No, cancelar</button>' +
+            '    <button type="button" id="ya-pague-si" class="flex-1 min-h-[40px] rounded-lg bg-primary text-on-primary font-label-sm text-label-sm font-bold">Sí, ya pagué</button>' +
+            '  </div>' +
+            '</div>';
+          yaPagueBtn.classList.add('hidden');
+
+          document.getElementById('ya-pague-no').addEventListener('click', () => {
+            yaPagueZone.innerHTML = '';
+            yaPagueBtn.classList.remove('hidden');
+          });
+          document.getElementById('ya-pague-si').addEventListener('click', () => {
+            const fieldsBlock = document.getElementById('transfer-fields');
+            fieldsBlock.style.display = 'none';
+            let undone = false;
+            yaPagueZone.innerHTML =
+              '<div class="flex items-center justify-between gap-2 p-2.5 bg-on-surface text-surface-lowest rounded-lg font-label-sm text-[12px] mt-1">' +
+              '  <span>Marcado como pagado.</span>' +
+              '  <button type="button" id="ya-pague-undo" class="font-bold text-primary-fixed">Deshacer</button>' +
+              '</div>';
+            document.getElementById('ya-pague-undo').addEventListener('click', () => {
+              undone = true;
+              fieldsBlock.style.display = '';
+              yaPagueBtn.classList.remove('hidden');
+              yaPagueZone.innerHTML = '';
+            });
+            // El servidor no se entera todavía — si deshace dentro de los 4s,
+            // el pago se queda en "pendiente" como si nunca hubiera tocado el botón.
+            setTimeout(async () => {
+              if (undone) return;
+              yaPagueZone.innerHTML = '';
+              try {
+                await window.LTA_API.callAction('order.reportPayment', { order_id: folio, customer_phone: customer.phone }, null);
+              } catch (err) { /* ya se ocultó del lado del cliente; si falla la llamada, el folio sigue conciliable a mano */ }
+            }, 4000);
+          });
+        });
+      }
 
       // El fee de envío se calcula server-side (geocoding + zona) — aquí solo
       // mostramos lo que Code.gs ya regresó en la respuesta de order.create.

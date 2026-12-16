@@ -34,7 +34,7 @@ Después de crear los encabezados, **carga el menú real** copiando los producto
 
 ### `PEDIDOS`
 ```
-order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	driver_payout	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status	address_reference
+order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	driver_payout	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status	address_reference	payment_method	payment_reference	payment_status
 ```
 `delivery_token`/`delivery_token_status` son del link de reparto sin login ("Generar link de reparto" en Gestión de Pedidos) — se llenan solos, no captures nada a mano.
 `driver_payout` es lo que gana el repartidor por ese envío (tarifario de km calculado al crear el pedido) — se conserva aunque `delivery_fee` quede en 0 por una promo de envío gratis, porque el repartidor igual hizo el viaje.
@@ -52,9 +52,9 @@ Carga **una fila** con la sucursal Morelia:
 
 ### `CONFIG`
 ```
-delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	delivery_whatsapp_number	legal_entity_name	terms_version	promo_enabled	promo_orders_threshold
+delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	delivery_whatsapp_number	legal_entity_name	terms_version	promo_enabled	promo_orders_threshold	bank_account_name	bank_account_bank	bank_account_number
 ```
-`delivery_whatsapp_number` es el WhatsApp del servicio de reparto externo — ahí se mandan los links de "Generar link de reparto". Se edita desde `/admin/config-envio/` (pestaña Repartidores). `promo_enabled`/`promo_orders_threshold` son del sistema de promociones automáticas (envío gratis cada N pedidos entregados seguidos) — se editan desde `/admin/clientes/`.
+`delivery_whatsapp_number` es el WhatsApp del servicio de reparto externo — ahí se mandan los links de "Generar link de reparto". Se edita desde `/admin/config-envio/` (pestaña Repartidores). `promo_enabled`/`promo_orders_threshold` son del sistema de promociones automáticas (envío gratis cada N pedidos entregados seguidos) — se editan desde `/admin/clientes/`. `bank_account_*` son los datos para recibir pagos por transferencia (titular, banco, CLABE o tarjeta) — se editan desde `/admin/config-envio/` (pestaña Pago) y **nunca** se mandan por el `config.read` público; solo se exponen vía `config.readFull` (STAFF), al crear un pedido por transferencia, o mientras ese pago siga pendiente.
 `legal_entity_name` y `terms_version` alimentan `/legal/` (Aviso de Privacidad + Términos) y el modal de aceptación del checkout — mientras `legal_entity_name` esté vacío, la página legal muestra un aviso de "dato pendiente de configurar" en vez de inventar un nombre. Sube `terms_version` (ej. de `2026-10-05-v1` a `2026-11-01-v2`) cada vez que cambies el texto legal para que se vuelva a pedir aceptación a todos los clientes.
 **Importante:** esta hoja necesita **una fila de datos ya creada** (fila 2) antes de usar el admin — si la dejas vacía, `config.update` truena con "Hoja CONFIG sin fila de datos". Llena una fila con valores iniciales (los puedes ajustar después desde `/admin/config-envio/`), por ejemplo:
 ```

@@ -31,6 +31,7 @@
       <button id="tab-envio" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold bg-primary-fixed text-on-primary-fixed">Envío</button>
       <button id="tab-horario" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Horario</button>
       <button id="tab-repartidores" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Repartidores</button>
+      <button id="tab-pago" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Pago</button>
     </div>
 
     <div id="panel-envio" class="flex flex-col gap-4">
@@ -120,6 +121,25 @@
       </button>
       <div class="bg-surface-container-lowest rounded-xl p-2 shadow-sm flex flex-col gap-1.5" id="drivers-list"></div>
       <p id="drivers-empty" class="hidden font-body-sm text-body-sm text-on-surface-variant text-center py-3">Sin repartidores dados de alta todavía.</p>
+    </div>
+
+    <div id="panel-pago" class="hidden flex-col gap-4">
+      <div class="flex items-center gap-2 px-1">
+        <svg class="w-4 h-4 text-primary" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-save"/></svg>
+        <h2 class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">Cuenta para recibir transferencias</h2>
+      </div>
+      <p class="font-body-sm text-[12px] text-on-surface-variant px-1 -mt-2">Esto es lo que ve el cliente cuando elige "Transferencia" al pagar. Nunca se manda por la config pública del sitio — solo aparece en su pantalla de confirmación y mientras ese pago siga pendiente.</p>
+      <div class="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3">
+        <label class="flex flex-col gap-1 font-label-sm text-label-sm">Nombre del titular
+          <input id="cfg-bank-name" type="text" placeholder="Ej. La Tapatía Express SA de CV" class="h-10 px-3 rounded-lg bg-surface-container-low">
+        </label>
+        <label class="flex flex-col gap-1 font-label-sm text-label-sm">Banco
+          <input id="cfg-bank-bank" type="text" placeholder="Ej. BBVA" class="h-10 px-3 rounded-lg bg-surface-container-low">
+        </label>
+        <label class="flex flex-col gap-1 font-label-sm text-label-sm">CLABE o número de tarjeta
+          <input id="cfg-bank-number" type="text" inputmode="numeric" placeholder="Ej. 012180001234567895" class="h-10 px-3 rounded-lg bg-surface-container-low font-mono">
+        </label>
+      </div>
     </div>
   </div>
 

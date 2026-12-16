@@ -33,9 +33,11 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | action | Método | Auth | Descripción |
 |---|---|---|---|
 | `catalog.read` | GET | ninguna | Catálogo activo, usado por el build-time snapshot (GitHub Action) |
-| `config.read` | GET | ninguna | Config pública (tarifas de envío por zona, `delivery_enabled`, mensajes) |
-| `config.update` | POST | STAFF | Actualiza cualquier campo de la fila única de CONFIG (tarifas por zona, comisión repartidor, etc.) |
-| `order.create` | POST | ninguna (cliente puede ser invitado) | Crea fila `pendiente` en `PEDIDOS`, regresa folio |
+| `config.read` | GET | ninguna | Config pública (tarifas de envío por zona, `delivery_enabled`, mensajes) — **nunca** incluye `bank_account_*`, aunque esos campos vivan en la misma fila de CONFIG |
+| `config.readFull` | POST | STAFF | Config completa, incluye `bank_account_*` — la usa `/admin/config-envio/` (pestaña Pago) para precargar el formulario |
+| `config.update` | POST | STAFF | Actualiza cualquier campo de la fila única de CONFIG (tarifas por zona, comisión repartidor, datos bancarios, etc.) |
+| `order.create` | POST | ninguna (cliente puede ser invitado) | Crea fila `pendiente` en `PEDIDOS`, regresa folio. Exige `payload.payment_method` (`efectivo`\|`transferencia`) — sin eso, rechaza el pedido. Si es `transferencia`, genera `payment_reference` (el folio sin símbolos, ej. `TA0066`), guarda `payment_status: 'pendiente'`, y regresa los datos bancarios (`bank_account_*`) en la misma respuesta — único momento en que se exponen fuera de `config.readFull`/`order.trackingRead` |
+| `order.reportPayment` | POST | ninguna (folio + teléfono como llave, igual que `order.trackingRead`) | Cliente confirma "Ya pagué" — pasa `payment_status` de `pendiente` a `reportado`. A partir de ahí ni esta acción ni `order.trackingRead` vuelven a regresar los datos bancarios de ese pedido |
 | `order.updateStatus` | POST | STAFF o DRIVERS | Avanza status del pedido. `status: 'rechazado'` (admin rechaza un pendiente, botón "Rechazar") acepta además `payload.reject_reason` (`saturados`/`por_cerrar`/`agotado`/`otro`, elegido por el staff — nunca inventado) que se guarda en `PEDIDOS.reject_reason` y arma el mensaje de la campana del cliente |
 | `driver.myOrders` | POST | DRIVERS (filtra por su propio email como `driver_id`) | Pedidos activos asignados a este repartidor (`listo`/`en_reparto`) |
 | `driver.myDeliveries` | POST | DRIVERS | Entregas completadas por este repartidor (historial + base de ganancias) |
@@ -75,7 +77,7 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 `product_id, category_id, category, name, short_description, description, price, image, active, featured, sort_order, tags, options, extras, branch_id, requiresValidation`
 
 ### `PEDIDOS`
-`order_id (folio #TA-0001), created_at, customer_name, customer_phone, customer_email (opcional), items (JSON con snapshot de precio), subtotal, delivery_fee (lo que paga el cliente por envío — 0 si promo_applied), driver_payout (lo que gana el repartidor por el envío, calculado del tarifario de km al crear el pedido — se conserva aunque promo_applied ponga delivery_fee en 0, porque el repartidor igual recorrió la distancia), total, notes, order_type (pickup|delivery|mostrador), delivery_address, delivery_zone (Z1|Z2|Z3), delivery_lat, delivery_lng (geocodificados una sola vez al crear el pedido, usados por el mapa de calor de analítica), cash_denomination (opcional), branch_id, status, driver_id (opcional), driver_lat, driver_lng, driver_ping_at, source, whatsapp_sent, internal_notes, reject_reason (opcional, solo cuando status = rechazado), promo_applied (bool, true si el envío de este pedido se cubrió con un crédito de la tarjeta de sellos), driver_payment_status ('' | pendiente | pagado — solo aplica cuando promo_applied=true: el negocio, no el cliente, le debe driver_payout a quien entregó), address_reference (opcional — lo que el cliente escribió en el checkout, invitado o logueado; si inició sesión también se guarda en su perfil para precargarlo la próxima vez)`
+`order_id (folio #TA-0001), created_at, customer_name, customer_phone, customer_email (opcional), items (JSON con snapshot de precio), subtotal, delivery_fee (lo que paga el cliente por envío — 0 si promo_applied), driver_payout (lo que gana el repartidor por el envío, calculado del tarifario de km al crear el pedido — se conserva aunque promo_applied ponga delivery_fee en 0, porque el repartidor igual recorrió la distancia), total, notes, order_type (pickup|delivery|mostrador), delivery_address, delivery_zone (Z1|Z2|Z3), delivery_lat, delivery_lng (geocodificados una sola vez al crear el pedido, usados por el mapa de calor de analítica), cash_denomination (opcional), branch_id, status, driver_id (opcional), driver_lat, driver_lng, driver_ping_at, source, whatsapp_sent, internal_notes, reject_reason (opcional, solo cuando status = rechazado), promo_applied (bool, true si el envío de este pedido se cubrió con un crédito de la tarjeta de sellos), driver_payment_status ('' | pendiente | pagado — solo aplica cuando promo_applied=true: el negocio, no el cliente, le debe driver_payout a quien entregó), address_reference (opcional — lo que el cliente escribió en el checkout, invitado o logueado; si inició sesión también se guarda en su perfil para precargarlo la próxima vez), payment_method (efectivo|transferencia, obligatorio), payment_reference (folio sin símbolos, ej. TA0066 — solo si payment_method=transferencia), payment_status ('' | pendiente | reportado — solo aplica a transferencia)`
 
 Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto → entregado`, ramas `cancelado` / `abandonado` / `rechazado`.
 
@@ -83,7 +85,9 @@ Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto 
 `branch_id, name, address, phone, whatsapp, google_maps_url, active, latitude, longitude, schedule`
 
 ### `CONFIG`
-`delivery_enabled, delivery_zone_1_km_max, delivery_zone_1_cost, delivery_zone_2_km_max, delivery_zone_2_cost, delivery_zone_3_km_max, delivery_zone_3_cost, promotions, messages, schedules, contact, social, seo, whatsapp, default_branch`
+`delivery_enabled, delivery_zone_1_km_max, delivery_zone_1_cost, delivery_zone_2_km_max, delivery_zone_2_cost, delivery_zone_3_km_max, delivery_zone_3_cost, promotions, messages, schedules, contact, social, seo, whatsapp, default_branch, bank_account_name, bank_account_bank, bank_account_number`
+
+`bank_account_*` son los datos para recibir transferencias (titular, banco, CLABE o tarjeta) — se editan desde `/admin/config-envio/` (pestaña Pago) y **nunca** viajan por `config.read` público, solo por `config.readFull` (STAFF), `order.create` (al crear un pedido por transferencia) y `order.trackingRead` (mientras el pago siga pendiente).
 
 ### `STAFF` / `DRIVERS`
 `email, name, role, active, branch_id (opcional para STAFF v1, sin scoping todavía)`
