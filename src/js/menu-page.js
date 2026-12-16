@@ -711,6 +711,15 @@
     // Scroll-spy: la pastilla de categoría se resalta sola según qué
     // sección está en pantalla — antes ninguna reflejaba el scroll.
     let categorySpyObserver = null;
+    // En escritorio las categorías cortas (Combo infantil, Extras, Postres)
+    // caben enteras en pantalla junto con la anterior — varias secciones
+    // quedan "visibles" a la vez y el spy podía regresar la pastilla a una
+    // sección previa justo después de que el cliente tocó otra (parecía que
+    // el click no hacía nada). suppressSpyUntil congela el resaltado
+    // automático un instante tras un click manual en una pastilla.
+    let suppressSpyUntil = 0;
+    let setActivePillRef = null;
+    let pillClicksBound = false;
     function setupCategorySpy() {
       if (categorySpyObserver) categorySpyObserver.disconnect();
       const pills = Array.from(document.querySelectorAll('.category-pill'));
@@ -728,17 +737,35 @@
           if (active) p.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
         });
       }
+      setActivePillRef = setActivePill;
 
-      const visible = new Set();
-      categorySpyObserver = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) visible.add(entry.target.id);
-          else visible.delete(entry.target.id);
+      if (!pillClicksBound) {
+        pillClicksBound = true;
+        pills.forEach((p) => {
+          p.addEventListener('click', () => {
+            suppressSpyUntil = Date.now() + 400;
+            if (setActivePillRef) setActivePillRef(p.getAttribute('href').slice(1));
+          });
         });
-        // El primero en orden del documento que sigue visible manda — evita
-        // que una sección corta al final "gane" solo por asomar un pixel.
-        const orderedIds = Array.from(sections.children).map((s) => s.id);
-        const current = orderedIds.find((id) => visible.has(id));
+      }
+
+      // La decisión no usa entry.isIntersecting directamente: con categorías
+      // cortas (Combo infantil, Extras, Postres) dos o tres secciones caben
+      // visibles a la vez y "la primera visible en orden de documento" caía
+      // casi siempre en la sección anterior, nunca en la corta de verdad
+      // tocada. En su lugar se recalcula la geometría en cada disparo del
+      // observer: la activa es la última sección (más abajo) cuyo borde
+      // superior ya cruzó la línea del header — la sección en la que el
+      // cliente realmente está parado, sin importar qué tan corta sea.
+      const SPY_LINE = 140;
+      categorySpyObserver = new IntersectionObserver(() => {
+        if (Date.now() < suppressSpyUntil) return;
+        const secs = Array.from(sections.children);
+        let current = secs.length ? secs[0].id : null;
+        for (const sec of secs) {
+          if (sec.getBoundingClientRect().top <= SPY_LINE) current = sec.id;
+          else break;
+        }
         if (current) setActivePill(current);
       }, { rootMargin: '-130px 0px -60% 0px', threshold: 0 });
 
