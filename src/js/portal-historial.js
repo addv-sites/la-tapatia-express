@@ -86,11 +86,11 @@
   }
 
   // ---- Reporte de incidencia del cliente: folio ya resuelto (este pedido),
-  // motivo + hasta 4 fotos comprimidas a WebP (≤512KB c/u) en el navegador. ----
+  // motivo + hasta 4 fotos comprimidas a WebP (≤200KB c/u) en el navegador. ----
 
   const REPORT_REASONS = ['Producto en mal estado', 'Faltó algo', 'Error de pedido', 'Otro'];
   const MAX_REPORT_PHOTOS = 4;
-  const MAX_REPORT_PHOTO_BYTES = 500 * 1024;
+  const MAX_REPORT_PHOTO_BYTES = 200 * 1024;
 
   function compressToWebpBase64_(file, maxDim) {
     return new Promise((resolve, reject) => {
@@ -113,7 +113,7 @@
           let quality = 0.85;
           let dataUrl = canvas.toDataURL('image/webp', quality);
           // Tamaño real del byte stream ~= 3/4 del largo del base64 — se baja
-          // la calidad hasta caber en 512KB, nunca se manda el original.
+          // la calidad hasta caber en MAX_REPORT_PHOTO_BYTES, nunca se manda el original.
           while (dataUrl.length * 0.75 > MAX_REPORT_PHOTO_BYTES && quality > 0.1) {
             quality -= 0.1;
             dataUrl = canvas.toDataURL('image/webp', quality);
@@ -190,7 +190,7 @@
 
     const dropZone = document.createElement('div');
     dropZone.className = 'border-2 border-dashed border-outline-variant rounded-lg p-3 text-center font-label-sm text-[11px] text-on-surface-variant cursor-pointer';
-    dropZone.textContent = '📷 Toca para agregar fotos — se comprimen a WebP (máx. 512KB c/u)';
+    dropZone.textContent = '📷 Toca para agregar fotos — se comprimen a WebP (máx. 200KB c/u)';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/*';
@@ -218,7 +218,7 @@
         thumb.innerHTML = '<span class="absolute inset-0 flex items-center justify-center font-label-sm text-[9px] text-on-surface-variant">comprimiendo…</span>';
         photoGrid.appendChild(thumb);
 
-        compressToWebpBase64_(file, 1600).then(({ base64Data, sizeBytes }) => {
+        compressToWebpBase64_(file, 1200).then(({ base64Data, sizeBytes }) => {
           compressedPhotos.push({ base64Data, mimeType: 'image/webp' });
           const kb = Math.round(sizeBytes / 1024);
           thumb.innerHTML =

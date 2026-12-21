@@ -64,8 +64,8 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | `client.upsertProfile` | POST | Cliente (su propio email) | Crea/actualiza `CLIENTES`, guarda dirección/teléfono |
 | `client.optInMarketing` | POST | Cliente | Guarda consentimiento explícito (LFPDPPP) |
 | `incident.report` | POST | DRIVERS | Escribe en hoja `INCIDENCIAS` |
-| `client.incidentReport` | POST | Cliente (su propio email, valida que el pedido sea suyo) | Reporte de un problema sobre un pedido puntual, con hasta 4 fotos (`payload.photos`, WebP ≤500KB cada una — el navegador del cliente comprime antes de mandar; el servidor repite el límite) |
-| `incident.list` | POST | STAFF | Lista `INCIDENCIAS` completa, cruzada con `customer_name`/`customer_phone` de `PEDIDOS` por `order_id` — no resueltas primero, luego más reciente primero. Para `admin/incidencias/` |
+| `client.incidentReport` | POST | Cliente (su propio email, valida que el pedido sea suyo) | Reporte de un problema sobre un pedido puntual, con hasta 4 fotos (`payload.photos`, WebP ≤200KB cada una — el navegador del cliente comprime antes de mandar; el servidor repite el límite). Guarda una snapshot del pedido (`order_snapshot`) para no depender de que la fila en `PEDIDOS` siga existiendo |
+| `incident.list` | POST | STAFF | Lista `INCIDENCIAS` completa. El detalle del pedido (`order`, `customer_name`, `customer_phone`) sale de `order_snapshot` guardado al reportar — solo para filas viejas sin snapshot se cruza en vivo contra `PEDIDOS` por `order_id` como respaldo. No resueltas primero, luego más reciente primero. Para `admin/incidencias/` |
 | `incident.resolve` | POST | STAFF | Marca una fila de `INCIDENCIAS` como resuelta (identificada por `order_id` + `timestamp`), guarda `resolution` (nota real del staff), `resolved_by`, `resolved_at` |
 | `analytics.read` | POST | ADDV (`@addv.mx`) | Agregados geoespaciales/CRM ya calculados server-side (KPIs, por zona, top clientes, demanda por hora, puntos de mapa) — nunca manda el histórico crudo completo al cliente. `payload.range`: `today` / `week` / `30d` (default) / `all` (sin filtro de fecha, para ver el histórico completo desde el primer pedido) |
 | `campaign.sendEmail` | POST | STAFF o ADDV | Envío vía `MailApp`/`GmailApp` (cuota gratuita de la cuenta) |
@@ -101,7 +101,7 @@ Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto 
 `timestamp, actor_email, action, entity, entity_id, before, after`
 
 ### `INCIDENCIAS`
-`timestamp, order_id, driver_email (vacío si lo reportó el cliente), reason, resolved, reporter_type (driver|cliente), reporter_email, photos (JSON array de URLs, vacío si no aplica), resolution (nota real del staff al resolver, vacío mientras resolved=false), resolved_by (email STAFF), resolved_at`
+`timestamp, order_id, driver_email (vacío si lo reportó el cliente), reason, resolved, reporter_type (driver|cliente), reporter_email, photos (JSON array de URLs, vacío si no aplica), resolution (nota real del staff al resolver, vacío mientras resolved=false), resolved_by (email STAFF), resolved_at, order_snapshot (JSON: created_at, order_type, delivery_address, items, total, customer_name, customer_phone — tomado de PEDIDOS al momento de reportar, sobrevive si el pedido se borra después)`
 
 ## Geocodificación
 

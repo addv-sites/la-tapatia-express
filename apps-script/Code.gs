@@ -44,8 +44,9 @@
     const TIMEZONE = 'America/Mexico_City';
     const RATE_LIMIT_PER_MINUTE = 5;
     const MIN_SUBMIT_MS = 1500; // rechaza submits a <1.5s de cargada la página
-    const MAX_UPLOAD_IMAGE_BYTES = 500 * 1024; // 500KB — toda imagen que sube el sitio (incidencias, comprobante de pago) ya llega en WebP comprimida por el navegador; esto es el límite duro del servidor
+    const MAX_UPLOAD_IMAGE_BYTES = 500 * 1024; // 500KB — comprobante de pago; ya llega en WebP comprimida por el navegador, esto es el límite duro del servidor
     const MAX_CATALOG_IMAGE_BYTES = 200 * 1024; // 200KB — fotos de platillos del catálogo, límite propio más estricto (ver resizeImageToBase64_ en admin-catalogo.js)
+    const MAX_INCIDENT_PHOTO_BYTES = 200 * 1024; // 200KB — fotos de reportes de incidencia del cliente, mismo límite que catálogo (ver compressToWebpBase64_ en portal-historial.js)
     const PAYMENT_TIMEOUT_MINUTES = 10; // pedidos por transferencia sin comprobante se auto-cancelan pasado este tiempo — ver checkPaymentTimeouts
 
     function ss_() {
@@ -723,6 +724,35 @@
         if (values[i][idCol] === orderId) return { rowIndex: i + 1, headers, row: values[i] };
       }
       return null;
+    }
+
+    /**
+     * Snapshot compacto de un pedido (cliente, teléfono, qué pidió, cuándo,
+     * dónde) a partir de un objeto plano estilo readSheetAsObjects_. Se guarda
+     * en INCIDENCIAS al reportar — así el admin sigue viendo el historial del
+     * pedido y el teléfono del cliente aunque luego se borre la fila de
+     * PEDIDOS (ej. pedidos abandonados que se limpian). Nunca se inventa un
+     * dato: si el campo no existía en el pedido, se queda vacío.
+     */
+    function orderSnapshotFromPlainOrder_(o) {
+      let items = [];
+      try { items = JSON.parse(o.items || '[]'); } catch (err) { items = []; }
+      return {
+        created_at: o.created_at || '',
+        order_type: o.order_type || '',
+        delivery_address: o.delivery_address || '',
+        items: items,
+        total: o.total,
+        customer_name: o.customer_name || '',
+        customer_phone: o.customer_phone || ''
+      };
+    }
+
+    /** Misma snapshot que orderSnapshotFromPlainOrder_, a partir del shape {headers,row} que regresa findOrderRow_. */
+    function orderSnapshotFromFoundRow_(found) {
+      const obj = {};
+      found.headers.forEach((h, i) => { obj[h] = found.row[i]; });
+      return orderSnapshotFromPlainOrder_(obj);
     }
 
     function action_orderUpdateStatus_(payload, user) {
@@ -1591,10 +1621,11 @@
       return { orders: rows.slice(0, 20) };
     }
 
-    const INCIDENCIAS_HEADERS = ['timestamp', 'order_id', 'driver_email', 'reason', 'resolved', 'reporter_type', 'reporter_email', 'photos', 'resolution', 'resolved_by', 'resolved_at'];
+    const INCIDENCIAS_HEADERS = ['timestamp', 'order_id', 'driver_email', 'reason', 'resolved', 'reporter_type', 'reporter_email', 'photos', 'resolution', 'resolved_by', 'resolved_at', 'order_snapshot'];
     const MAX_INCIDENT_PHOTOS = 4;
 
     function action_incidentReport_(payload, user) {
+      const found = findOrderRow_(payload.order_id);
       appendRow_('INCIDENCIAS', {
         timestamp: Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
         order_id: payload.order_id,
@@ -1603,7 +1634,8 @@
         resolved: false,
         reporter_type: 'driver',
         reporter_email: user.email,
-        photos: ''
+        photos: '',
+        order_snapshot: found ? JSON.stringify(orderSnapshotFromFoundRow_(found)) : ''
       }, INCIDENCIAS_HEADERS);
       return { ok: true };
     }
@@ -1612,7 +1644,7 @@
      * Reporte de incidencia por el cliente sobre un pedido puntual — el folio lo
      * elige de su propio historial (order.listMine resuelve por ID token), nunca
      * un order_id de otra persona. Las fotos ya llegan en WebP comprimidas por el
-     * navegador del cliente (≤500KB cada una) — esto solo repite el límite del
+     * navegador del cliente (≤200KB cada una) — esto solo repite el límite del
      * lado del servidor, nunca confía solo en lo que mandó el cliente.
      */
     function action_clientIncidentReport_(payload, user) {
@@ -1628,7 +1660,7 @@
       const urls = photos.map((p) => {
         if (p.mimeType !== 'image/webp') throw new Error('Las fotos deben mandarse en formato WebP');
         const bytes = Utilities.base64Decode(p.base64Data);
-        if (bytes.length > MAX_UPLOAD_IMAGE_BYTES) throw new Error('Una foto pesa más de 500KB — vuelve a intentar');
+        if (bytes.length > MAX_INCIDENT_PHOTO_BYTES) throw new Error('Una foto pesa más de 200KB — vuelve a intentar');
         const folder = getOrCreateFolderPath_(['laTapatia', 'incidencias', payload.order_id]);
         const blob = Utilities.newBlob(bytes, 'image/webp', payload.order_id + '-' + Date.now() + '.webp');
         const file = folder.createFile(blob);
@@ -1644,17 +1676,21 @@
         resolved: false,
         reporter_type: 'cliente',
         reporter_email: user.email,
-        photos: JSON.stringify(urls)
+        photos: JSON.stringify(urls),
+        order_snapshot: JSON.stringify(orderSnapshotFromFoundRow_(found))
       }, INCIDENCIAS_HEADERS);
       logAudit_(user.email, 'client.incidentReport', 'INCIDENCIAS', payload.order_id, null, { reason: reason, photos: urls.length });
       return { ok: true, photos: urls };
     }
 
     /**
-     * Lista de incidencias (cliente o repartidor) para el panel admin, con el
-     * nombre/teléfono del cliente cruzado desde PEDIDOS (snapshot al crear el
-     * pedido) — nunca se le pide ese dato de nuevo a INCIDENCIAS. No resueltas
-     * primero, luego más recientes primero.
+     * Lista de incidencias (cliente o repartidor) para el panel admin. El
+     * detalle del pedido (nombre/teléfono/qué pidió) sale primero de la
+     * snapshot guardada al reportar (order_snapshot) — sobrevive aunque el
+     * pedido ya no exista en PEDIDOS. Solo para incidencias reportadas antes de
+     * que existiera la snapshot se intenta el cruce en vivo contra PEDIDOS como
+     * respaldo; si esa fila también se borró, el dato ya no se puede recuperar
+     * (nunca se inventa). No resueltas primero, luego más recientes primero.
      */
     function action_incidentList_() {
       const incidents = readSheetAsObjects_('INCIDENCIAS');
@@ -1663,7 +1699,12 @@
       orders.forEach((o) => { orderByFolio[o.order_id] = o; });
 
       const enriched = incidents.map((inc) => {
-        const order = orderByFolio[inc.order_id] || null;
+        let orderInfo = null;
+        try { orderInfo = inc.order_snapshot ? JSON.parse(inc.order_snapshot) : null; } catch (err) { orderInfo = null; }
+        if (!orderInfo) {
+          const liveOrder = orderByFolio[inc.order_id] || null;
+          if (liveOrder) orderInfo = orderSnapshotFromPlainOrder_(liveOrder);
+        }
         let photos = [];
         try { photos = inc.photos ? JSON.parse(inc.photos) : []; } catch (err) { photos = []; }
         return {
@@ -1677,8 +1718,9 @@
           resolution: inc.resolution || '',
           resolved_by: inc.resolved_by || '',
           resolved_at: inc.resolved_at || '',
-          customer_name: order ? order.customer_name : '',
-          customer_phone: order ? order.customer_phone : ''
+          customer_name: orderInfo ? orderInfo.customer_name : '',
+          customer_phone: orderInfo ? orderInfo.customer_phone : '',
+          order: orderInfo
         };
       });
 
@@ -1732,13 +1774,24 @@
       const deliveryOrders = inRange.filter((o) => o.order_type === 'delivery');
       const withPin = deliveryOrders.filter((o) => o.delivery_lat && o.delivery_lng);
 
+      // El tarifario cambió de 3 zonas fijas (Z1/Z2/Z3) a costo por km
+      // (resolveDeliveryTariff_ guarda delivery_zone como "2km", "3km", etc.)
+      // — agrupar por esas 3 etiquetas fijas nunca volvía a coincidir con
+      // nada real desde ese cambio, por eso esta sección siempre daba $0.
       const zoneStats = {};
-      ['Z1', 'Z2', 'Z3'].forEach((z) => { zoneStats[z] = { zone: z, orders: 0, revenue: 0 }; });
       deliveryOrders.forEach((o) => {
-        const z = zoneStats[o.delivery_zone];
-        if (z) { z.orders += 1; z.revenue += Number(o.total || 0); }
+        const key = o.delivery_zone || 'Sin zona';
+        if (!zoneStats[key]) zoneStats[key] = { zone: key, orders: 0, revenue: 0 };
+        zoneStats[key].orders += 1;
+        zoneStats[key].revenue += Number(o.total || 0);
       });
       Object.values(zoneStats).forEach((z) => { z.avgTicket = z.orders ? Math.round(z.revenue / z.orders) : 0; });
+      const zonesSorted = Object.values(zoneStats).sort((a, b) => {
+        const kmA = parseFloat(a.zone);
+        const kmB = parseFloat(b.zone);
+        if (!isNaN(kmA) && !isNaN(kmB)) return kmA - kmB;
+        return String(a.zone).localeCompare(String(b.zone));
+      });
 
       // Clientes registrados se agrupan por email; invitados (sin cuenta Google)
       // por teléfono — el nombre y teléfono ya se capturan en todo pedido desde
@@ -1801,7 +1854,7 @@
           avg_ticket: inRange.length ? Math.round(revenue / inRange.length) : 0,
           recurring_client_rate: totalClientsInRange ? Math.round((recurringEmails / totalClientsInRange) * 100) : 0
         },
-        zones: Object.values(zoneStats),
+        zones: zonesSorted,
         top_clients: topClients,
         top_products: topProducts,
         hourly_demand: hourly,

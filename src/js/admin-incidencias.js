@@ -16,6 +16,49 @@
     return 'hace ' + Math.round(diffH / 24) + ' d';
   }
 
+  function orderTypeLabel(type) {
+    if (type === 'delivery') return 'A domicilio';
+    if (type === 'pickup') return 'Para llevar';
+    return 'Mostrador';
+  }
+
+  /** Expandible "Ver pedido" — detalle sale de la snapshot guardada al reportar (sobrevive aunque el pedido ya se haya borrado de PEDIDOS). */
+  function orderDetailBlock(inc) {
+    const wrap = document.createElement('div');
+    wrap.className = 'flex flex-col gap-1.5';
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'self-start font-label-sm text-label-sm font-bold text-primary';
+    toggle.textContent = 'Ver pedido';
+
+    const detail = document.createElement('div');
+    detail.className = 'hidden rounded-lg bg-surface-container px-3 py-2.5 flex flex-col gap-1';
+
+    const order = inc.order;
+    if (!order) {
+      detail.innerHTML = '<p class="font-body-sm text-body-sm text-on-surface-variant">El pedido ya no está disponible (se borró después de este reporte).</p>';
+    } else {
+      const itemsSummary = (order.items || []).map((it) => it.quantity + 'x ' + window.LTA_ESCAPE.html(it.name)).join(', ') || '—';
+      detail.innerHTML =
+        '<p class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">' + window.LTA_ESCAPE.html(order.created_at || '') + ' · ' + orderTypeLabel(order.order_type) + '</p>' +
+        (order.delivery_address ? '<p class="font-body-sm text-body-sm text-on-surface">' + window.LTA_ESCAPE.html(order.delivery_address) + '</p>' : '') +
+        '<p class="font-body-sm text-body-sm text-on-surface">' + itemsSummary + '</p>' +
+        (order.total != null && order.total !== ''
+          ? '<p class="font-label-md text-label-md font-bold text-on-surface">' + (window.LTA_CATALOG ? window.LTA_CATALOG.formatPrice(order.total) : order.total) + '</p>'
+          : '');
+    }
+
+    toggle.addEventListener('click', () => {
+      const hidden = detail.classList.toggle('hidden');
+      toggle.textContent = hidden ? 'Ver pedido' : 'Ocultar pedido';
+    });
+
+    wrap.appendChild(toggle);
+    wrap.appendChild(detail);
+    return wrap;
+  }
+
   function incidentCard(inc) {
     const card = document.createElement('div');
     card.className = 'bg-surface-container-lowest border border-outline-variant rounded-2xl p-4 flex flex-col gap-2.5' +
@@ -37,16 +80,20 @@
         ? '<div class="flex gap-2 flex-wrap">' + inc.photos.map((url) =>
             '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Foto del problema" class="w-16 h-16 rounded-lg object-cover border border-outline-variant"></a>'
           ).join('') + '</div>'
-        : '') +
-      (inc.resolved
-        ? '<div class="rounded-lg bg-surface-container px-3 py-2 flex flex-col gap-0.5">' +
-          '  <span class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">Resolución · ' + window.LTA_ESCAPE.html(inc.resolved_by) + '</span>' +
-          '  <span class="font-body-sm text-body-sm text-on-surface">' + window.LTA_ESCAPE.html(inc.resolution) + '</span>' +
-          '</div>'
-        : '<div class="flex gap-2 pt-1 action-slot"></div>');
+        : '');
 
-    if (!inc.resolved) {
-      const actionSlot = card.querySelector('.action-slot');
+    card.appendChild(orderDetailBlock(inc));
+
+    if (inc.resolved) {
+      const resBlock = document.createElement('div');
+      resBlock.className = 'rounded-lg bg-surface-container px-3 py-2 flex flex-col gap-0.5';
+      resBlock.innerHTML =
+        '<span class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">Resolución · ' + window.LTA_ESCAPE.html(inc.resolved_by) + '</span>' +
+        '<span class="font-body-sm text-body-sm text-on-surface">' + window.LTA_ESCAPE.html(inc.resolution) + '</span>';
+      card.appendChild(resBlock);
+    } else {
+      const actionSlot = document.createElement('div');
+      actionSlot.className = 'flex gap-2 pt-1';
       if (inc.customer_phone) {
         const msg = 'Hola, somos La Tapatía Express. Vimos tu reporte sobre el pedido ' + inc.order_id + ' y queremos ayudarte a resolverlo.';
         const waBtn = document.createElement('a');
@@ -63,6 +110,7 @@
       resolveBtn.textContent = 'Marcar resuelto';
       resolveBtn.addEventListener('click', () => openResolvePopover(inc));
       actionSlot.appendChild(resolveBtn);
+      card.appendChild(actionSlot);
     }
 
     return card;
