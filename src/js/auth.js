@@ -18,7 +18,9 @@
   function decodeJwtPayload_(token) {
     try {
       const payload = token.split('.')[1];
-      return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+      const binary = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder('utf-8').decode(bytes));
     } catch (e) {
       return null;
     }
