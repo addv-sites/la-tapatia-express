@@ -67,7 +67,11 @@
       <svg class="w-6 h-6 text-secondary shrink-0 mt-0.5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-fire"/></svg>
       <div class="min-w-0 flex-1">
         <h2 class="font-headline-sm text-headline-sm text-on-surface mb-1">Horario</h2>
-        <p id="schedule-fallback" class="font-body-md text-body-md text-on-surface-variant">Horario por confirmar</p>
+        <div id="schedule-skeleton" class="flex flex-col gap-2">
+          <div class="skeleton rounded h-5 w-28"></div>
+          <div class="skeleton rounded h-4 w-44"></div>
+        </div>
+        <p id="schedule-fallback" class="hidden font-body-md text-body-md text-on-surface-variant">Horario por confirmar</p>
         <div id="schedule-accordion" class="hidden">
           <button type="button" id="schedule-toggle" class="w-full flex items-center justify-between gap-3 text-left" aria-expanded="false">
             <div>
@@ -156,6 +160,7 @@ document.addEventListener('DOMContentLoaded', function () {
         '</tr>';
     }).join('');
 
+    document.getElementById('schedule-skeleton').classList.add('hidden');
     document.getElementById('schedule-accordion').classList.remove('hidden');
     document.getElementById('schedule-fallback').classList.add('hidden');
 
@@ -169,7 +174,8 @@ document.addEventListener('DOMContentLoaded', function () {
       chevron.style.transform = expanded ? '' : 'rotate(180deg)';
     });
   }).catch(function () {
-    // Se queda el texto "Horario por confirmar" si la config no cargó.
+    document.getElementById('schedule-skeleton').classList.add('hidden');
+    document.getElementById('schedule-fallback').classList.remove('hidden');
   });
 });
 </script>

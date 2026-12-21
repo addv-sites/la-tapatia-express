@@ -373,6 +373,9 @@
         } catch (err) {
           window.LTA_TOAST.show('No se pudo cargar tu perfil: ' + err.message, 'error');
         }
+        document.getElementById('profile-skeleton').classList.add('hidden');
+        document.getElementById('profile-form').classList.remove('hidden');
+        document.getElementById('profile-form').classList.add('flex');
       }
     });
   });

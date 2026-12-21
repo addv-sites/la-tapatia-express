@@ -44,6 +44,13 @@
     </div>
     <p id="account-email" class="font-body-sm text-body-sm text-on-surface-variant"></p>
 
+    <div id="profile-skeleton" class="flex flex-col gap-3">
+      <div class="skeleton rounded-2xl h-28"></div>
+      <div class="skeleton rounded-lg h-11"></div>
+      <div class="skeleton rounded-lg h-11"></div>
+      <div class="skeleton rounded-lg h-11"></div>
+    </div>
+
     <div id="promo-card" class="hidden flex-col gap-3 bg-surface-container-lowest rounded-2xl p-4 shadow-sm" style="border:1.5px solid #e4beb9">
       <div class="flex items-center justify-between">
         <span class="font-label-md text-label-md font-bold flex items-center gap-1.5">
@@ -56,7 +63,7 @@
       <p id="promo-progress-text" class="font-body-sm text-[12.5px] text-on-surface-variant"></p>
     </div>
 
-    <form id="profile-form" class="flex flex-col gap-3">
+    <form id="profile-form" class="hidden flex-col gap-3">
       <label class="flex flex-col gap-1 font-label-sm text-label-sm">Nombre completo
         <input id="field-name" disabled class="h-11 px-3 rounded-lg bg-surface-container-lowest shadow-sm disabled:bg-surface-container disabled:text-on-surface-variant disabled:shadow-none">
       </label>

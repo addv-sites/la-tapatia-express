@@ -52,8 +52,8 @@
       <div class="flex flex-col min-w-0">
         <span class="font-headline-sm text-headline-sm text-primary tracking-tight truncate">La Tapatía Express</span>
         <span id="business-status" class="flex items-center gap-1.5">
-          <span id="business-status-dot" class="w-2 h-2 rounded-full bg-on-surface-variant" aria-hidden="true"></span>
-          <span id="business-status-label" class="font-label-sm text-label-sm text-on-surface-variant font-bold">Horario…</span>
+          <span id="business-status-dot" class="skeleton w-2 h-2 rounded-full" aria-hidden="true"></span>
+          <span id="business-status-label" class="skeleton rounded h-3.5 w-16 inline-block"></span>
         </span>
       </div>
     </div>
@@ -376,7 +376,10 @@
         label.className = 'font-label-sm text-label-sm text-on-surface-variant font-bold';
       }
     }).catch(function () {
-      document.getElementById('business-status-label').textContent = 'Horario por confirmar';
+      document.getElementById('business-status-dot').className = 'w-2 h-2 rounded-full bg-on-surface-variant';
+      var label = document.getElementById('business-status-label');
+      label.className = 'font-label-sm text-label-sm text-on-surface-variant font-bold';
+      label.textContent = 'Horario por confirmar';
     });
 
     // Service worker
