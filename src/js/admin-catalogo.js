@@ -154,7 +154,7 @@
           const base64Data = await resizeImageToBase64_(file, 800, 0.8);
           const result = await window.LTA_API.callAction('catalog.uploadPhoto', {
             product_id: p.product_id,
-            mimeType: 'image/jpeg',
+            mimeType: 'image/webp',
             base64Data
           }, idToken);
           p.image = result.imageUrl;
@@ -195,7 +195,11 @@
     });
   }
 
-  function resizeImageToBase64_(file, maxDim, quality) {
+  // Toda imagen que sube el sitio se manda en WebP ≤500KB — nunca el formato
+  // ni el tamaño original del archivo que eligió el staff.
+  const MAX_UPLOAD_BYTES_ = 500 * 1024;
+
+  function resizeImageToBase64_(file, maxDim, startQuality) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
@@ -214,7 +218,14 @@
           canvas.width = width;
           canvas.height = height;
           canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
+
+          let quality = startQuality || 0.85;
+          let dataUrl = canvas.toDataURL('image/webp', quality);
+          while (dataUrl.length * 0.75 > MAX_UPLOAD_BYTES_ && quality > 0.1) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL('image/webp', quality);
+          }
+          resolve(dataUrl.split(',')[1]);
         };
         img.src = e.target.result;
       };
@@ -344,7 +355,7 @@
         const base64Data = await resizeImageToBase64_(photoFile, 800, 0.8);
         await window.LTA_API.callAction('catalog.uploadPhoto', {
           product_id: result.product.product_id,
-          mimeType: 'image/jpeg',
+          mimeType: 'image/webp',
           base64Data
         }, idToken);
       }
@@ -402,7 +413,7 @@
         const base64Data = await resizeImageToBase64_(photoFile, 800, 0.8);
         const result = await window.LTA_API.callAction('catalog.uploadPhoto', {
           product_id: product.product_id,
-          mimeType: 'image/jpeg',
+          mimeType: 'image/webp',
           base64Data
         }, idToken);
         imageUrl = result.imageUrl;

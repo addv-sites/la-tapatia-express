@@ -151,6 +151,40 @@
     return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
   }
 
+  /** Toda imagen que sube el sitio se manda en WebP ≤500KB, sin importar el formato original. */
+  const MAX_UPLOAD_BYTES_ = 500 * 1024;
+  function compressImageToWebp500kb_(file, maxDim) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Archivo de imagen inválido'));
+        img.onload = () => {
+          let width = img.width, height = img.height;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+
+          let quality = 0.85;
+          let dataUrl = canvas.toDataURL('image/webp', quality);
+          while (dataUrl.length * 0.75 > MAX_UPLOAD_BYTES_ && quality > 0.1) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL('image/webp', quality);
+          }
+          resolve({ base64Data: dataUrl.split(',')[1], mimeType: 'image/webp' });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   /**
    * El recuadro del mapa vive en 3 estados: 'idle' (invita a escribir, antes
    * no había ningún indicio de que ahí iba a aparecer algo), 'loading'
@@ -906,42 +940,56 @@
         yaPagueBtn.addEventListener('click', () => {
           yaPagueZone.innerHTML =
             '<div class="flex flex-col gap-2 p-3 bg-surface-container rounded-lg mt-1">' +
-            '  <p class="font-body-sm text-[12.5px] font-bold text-on-surface">¿Ya hiciste la transferencia de ' + window.LTA_CATALOG.formatPrice(result.total) + '?</p>' +
-            '  <div class="flex gap-2">' +
-            '    <button type="button" id="ya-pague-no" class="flex-1 min-h-[40px] rounded-lg bg-surface-container-high text-on-surface font-label-sm text-label-sm font-bold">No, cancelar</button>' +
-            '    <button type="button" id="ya-pague-si" class="flex-1 min-h-[40px] rounded-lg bg-primary text-on-primary font-label-sm text-label-sm font-bold">Sí, ya pagué</button>' +
-            '  </div>' +
+            '  <p class="font-body-sm text-[12.5px] font-bold text-on-surface">Adjunta la captura de tu transferencia</p>' +
+            '  <p class="font-label-sm text-[11px] text-on-surface-variant -mt-1">El negocio confirma tu pedido en cuanto la revise.</p>' +
+            '  <div id="proof-drop" class="border-2 border-dashed border-outline-variant rounded-lg p-3 text-center font-label-sm text-[11.5px] text-on-surface-variant cursor-pointer">📷 Toca para elegir la captura</div>' +
+            '  <input type="file" accept="image/*" id="proof-file" class="hidden">' +
+            '  <div id="proof-preview" class="hidden"></div>' +
+            '  <button type="button" id="proof-send" disabled class="min-h-[40px] rounded-lg bg-primary text-on-primary font-label-sm text-label-sm font-bold disabled:opacity-40">Enviar comprobante</button>' +
             '</div>';
           yaPagueBtn.classList.add('hidden');
 
-          document.getElementById('ya-pague-no').addEventListener('click', () => {
-            yaPagueZone.innerHTML = '';
-            yaPagueBtn.classList.remove('hidden');
+          let proofFile = null;
+          const dropEl = document.getElementById('proof-drop');
+          const fileInput = document.getElementById('proof-file');
+          const previewEl = document.getElementById('proof-preview');
+          const sendBtn = document.getElementById('proof-send');
+
+          dropEl.addEventListener('click', () => fileInput.click());
+          fileInput.addEventListener('change', () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+              window.LTA_TOAST.show('Selecciona una imagen.', 'error');
+              return;
+            }
+            proofFile = file;
+            const url = URL.createObjectURL(file);
+            previewEl.innerHTML = '<img src="' + url + '" class="w-full max-h-48 object-contain rounded-lg" alt="Vista previa del comprobante">';
+            previewEl.classList.remove('hidden');
+            sendBtn.disabled = false;
           });
-          document.getElementById('ya-pague-si').addEventListener('click', () => {
-            const fieldsBlock = document.getElementById('transfer-fields');
-            fieldsBlock.style.display = 'none';
-            let undone = false;
-            yaPagueZone.innerHTML =
-              '<div class="flex items-center justify-between gap-2 p-2.5 bg-on-surface text-surface-lowest rounded-lg font-label-sm text-[12px] mt-1">' +
-              '  <span>Marcado como pagado.</span>' +
-              '  <button type="button" id="ya-pague-undo" class="font-bold text-primary-fixed">Deshacer</button>' +
-              '</div>';
-            document.getElementById('ya-pague-undo').addEventListener('click', () => {
-              undone = true;
-              fieldsBlock.style.display = '';
-              yaPagueBtn.classList.remove('hidden');
-              yaPagueZone.innerHTML = '';
-            });
-            // El servidor no se entera todavía — si deshace dentro de los 4s,
-            // el pago se queda en "pendiente" como si nunca hubiera tocado el botón.
-            setTimeout(async () => {
-              if (undone) return;
-              yaPagueZone.innerHTML = '';
-              try {
-                await window.LTA_API.callAction('order.reportPayment', { order_id: folio, customer_phone: customer.phone }, null);
-              } catch (err) { /* ya se ocultó del lado del cliente; si falla la llamada, el folio sigue conciliable a mano */ }
-            }, 4000);
+
+          sendBtn.addEventListener('click', async () => {
+            if (!proofFile) return;
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'Enviando…';
+            try {
+              const { base64Data, mimeType } = await compressImageToWebp500kb_(proofFile, 1600);
+              await window.LTA_API.callAction('order.reportPayment', {
+                order_id: folio,
+                customer_phone: customer.phone,
+                proof_base64Data: base64Data,
+                proof_mime_type: mimeType
+              }, null);
+              document.getElementById('transfer-fields').style.display = 'none';
+              yaPagueZone.innerHTML =
+                '<p class="font-label-sm text-[12.5px] font-bold text-tertiary mt-1">✓ Comprobante enviado — el negocio confirma tu pedido en cuanto lo revise.</p>';
+            } catch (err) {
+              sendBtn.disabled = false;
+              sendBtn.textContent = 'Enviar comprobante';
+              window.LTA_TOAST.show('Error: ' + ((err && err.message) || 'no se pudo enviar'), 'error');
+            }
           });
         });
       }

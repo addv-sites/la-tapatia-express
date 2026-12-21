@@ -34,7 +34,7 @@ Después de crear los encabezados, **carga el menú real** copiando los producto
 
 ### `PEDIDOS`
 ```
-order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	driver_payout	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status	address_reference	payment_method	payment_reference	payment_status
+order_id	created_at	customer_name	customer_phone	customer_email	items	subtotal	delivery_fee	driver_payout	total	notes	order_type	delivery_address	delivery_zone	delivery_lat	delivery_lng	cash_denomination	branch_id	status	driver_id	driver_lat	driver_lng	driver_ping_at	delivery_token	delivery_token_status	source	whatsapp_sent	internal_notes	reject_reason	promo_applied	driver_payment_status	address_reference	payment_method	payment_reference	payment_status	payment_proof_url
 ```
 `delivery_token`/`delivery_token_status` son del link de reparto sin login ("Generar link de reparto" en Gestión de Pedidos) — se llenan solos, no captures nada a mano.
 `driver_payout` es lo que gana el repartidor por ese envío (tarifario de km calculado al crear el pedido) — se conserva aunque `delivery_fee` quede en 0 por una promo de envío gratis, porque el repartidor igual hizo el viaje.

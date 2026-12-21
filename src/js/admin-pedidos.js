@@ -35,9 +35,17 @@
       '  </div>' +
       '</div>' +
       (order.payment_method === 'transferencia'
-        ? '<div class="rounded-lg ' + (order.payment_status === 'reportado' ? 'bg-tertiary-container/20 text-on-tertiary-container' : 'bg-secondary-container/20 text-on-secondary-container') + ' px-3 py-2 flex items-center gap-2 font-label-sm text-label-sm font-bold">' +
-          '  <span aria-hidden="true">💳</span>' +
-          '  Transferencia (' + window.LTA_ESCAPE.html(order.payment_reference || '') + ') — ' + (order.payment_status === 'reportado' ? 'cliente reportó pago, checa tu banco' : 'pendiente de pago') +
+        ? '<div class="rounded-lg ' + (order.payment_status === 'reportado' ? 'bg-tertiary text-on-tertiary' : 'bg-secondary-container text-on-secondary-container') + ' px-3 py-2.5 flex flex-col gap-1.5">' +
+          '  <div class="flex items-center gap-1.5 font-label-sm text-label-sm">' +
+          '    <span aria-hidden="true">💳</span>' +
+          '    <span>' + (order.payment_status === 'reportado' ? 'Pago reportado' : 'Transferencia pendiente') + '</span>' +
+          '  </div>' +
+          '  <div class="flex items-center justify-between gap-2 font-body-sm text-body-sm opacity-90">' +
+          '    <span>' + (order.payment_status === 'reportado' ? 'Ref. ' + window.LTA_ESCAPE.html(order.payment_reference || '') + ' · checa tu banco' : 'Esperando que el cliente pague') + '</span>' +
+          (order.payment_proof_url
+            ? '    <a href="' + order.payment_proof_url + '" target="_blank" rel="noopener" class="shrink-0 underline font-bold">Ver captura</a>'
+            : '') +
+          '  </div>' +
           '</div>'
         : '') +
       (order.promo_applied
@@ -51,7 +59,17 @@
     const actionSlot = card.querySelector('.action-slot');
 
     if (order.status === 'pendiente') {
-      actionSlot.appendChild(actionBtn('Aceptar', 'bg-tertiary text-on-tertiary', () => updateStatus(order.order_id, 'confirmado')));
+      const waitingOnProof = order.payment_method === 'transferencia' && order.payment_status !== 'reportado';
+      if (waitingOnProof) {
+        const waitBtn = document.createElement('button');
+        waitBtn.type = 'button';
+        waitBtn.disabled = true;
+        waitBtn.className = 'flex-1 py-1.5 px-3 rounded-lg font-label-sm text-label-sm font-bold bg-surface-container text-on-surface-variant opacity-70 cursor-not-allowed';
+        waitBtn.textContent = 'Esperando comprobante de pago';
+        actionSlot.appendChild(waitBtn);
+      } else {
+        actionSlot.appendChild(actionBtn('Aceptar', 'bg-tertiary text-on-tertiary', () => updateStatus(order.order_id, 'confirmado')));
+      }
       actionSlot.appendChild(actionBtn('Rechazar', 'bg-surface-container text-error', () => openRejectPopover(order.order_id)));
     } else if (order.status === 'confirmado' || order.status === 'en_cocina') {
       actionSlot.appendChild(actionBtn('Marcar Listo', 'bg-secondary text-on-secondary w-full', () => updateStatus(order.order_id, 'listo')));

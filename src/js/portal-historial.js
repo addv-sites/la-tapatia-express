@@ -90,7 +90,7 @@
 
   const REPORT_REASONS = ['Producto en mal estado', 'Faltó algo', 'Error de pedido', 'Otro'];
   const MAX_REPORT_PHOTOS = 4;
-  const MAX_REPORT_PHOTO_BYTES = 512 * 1024;
+  const MAX_REPORT_PHOTO_BYTES = 500 * 1024;
 
   function compressToWebpBase64_(file, maxDim) {
     return new Promise((resolve, reject) => {
