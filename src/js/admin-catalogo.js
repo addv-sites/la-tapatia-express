@@ -67,6 +67,7 @@
         '</td>';
 
       tr.querySelector('.price-input').addEventListener('change', async (e) => {
+        window.LTA_TOAST.showLoading('Guardando precio…');
         try {
           await window.LTA_API.callAction('catalog.updatePrice', { product_id: p.product_id, price: Number(e.target.value) }, idToken);
           p.price = Number(e.target.value);
