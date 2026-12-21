@@ -37,7 +37,8 @@
     const TIMEZONE = 'America/Mexico_City';
     const RATE_LIMIT_PER_MINUTE = 5;
     const MIN_SUBMIT_MS = 1500; // rechaza submits a <1.5s de cargada la página
-    const MAX_UPLOAD_IMAGE_BYTES = 500 * 1024; // 500KB — toda imagen que sube el sitio (catálogo, incidencias, comprobante de pago) ya llega en WebP comprimida por el navegador; esto es el límite duro del servidor
+    const MAX_UPLOAD_IMAGE_BYTES = 500 * 1024; // 500KB — toda imagen que sube el sitio (incidencias, comprobante de pago) ya llega en WebP comprimida por el navegador; esto es el límite duro del servidor
+    const MAX_CATALOG_IMAGE_BYTES = 200 * 1024; // 200KB — fotos de platillos del catálogo, límite propio más estricto (ver resizeImageToBase64_ en admin-catalogo.js)
 
     function ss_() {
       const active = SpreadsheetApp.getActiveSpreadsheet();
@@ -86,6 +87,23 @@
         folder = existing.hasNext() ? existing.next() : folder.createFolder(name);
       });
       return folder;
+    }
+
+    /**
+     * Manda a la papelera la carpeta del comprobante de pago de un pedido
+     * (laTapatia/comprobantes/{order_id}) cuando el pedido llega a un estatus
+     * terminal — evita que las capturas se acumulen indefinidamente en Drive.
+     * Nunca debe tumbar order.updateStatus si Drive falla.
+     */
+    function trashPaymentProofFolder_(orderId) {
+      try {
+        const laTapatia = DriveApp.getRootFolder().getFoldersByName('laTapatia');
+        if (!laTapatia.hasNext()) return;
+        const comprobantes = laTapatia.next().getFoldersByName('comprobantes');
+        if (!comprobantes.hasNext()) return;
+        const orderFolders = comprobantes.next().getFoldersByName(orderId);
+        while (orderFolders.hasNext()) orderFolders.next().setTrashed(true);
+      } catch (err) { /* no debe tumbar order.updateStatus si Drive falla */ }
     }
 
     /**
@@ -728,6 +746,15 @@
             sh.getRange(found.rowIndex, requireCol_(found.headers, 'driver_payment_status')).setValue('pendiente');
           }
         }
+        // Pedido cerrado (en cualquier sentido) — ya no hay razón de negocio para
+        // conservar la captura del comprobante, se manda a la papelera de Drive.
+        if (['entregado', 'cancelado', 'rechazado', 'abandonado'].indexOf(payload.status) >= 0) {
+          const proofCol = found.headers.indexOf('payment_proof_url');
+          if (proofCol >= 0 && found.row[proofCol]) {
+            trashPaymentProofFolder_(payload.order_id);
+            sh.getRange(found.rowIndex, proofCol + 1).setValue('');
+          }
+        }
         logAudit_(user.email, 'order.updateStatus', 'PEDIDOS', payload.order_id, { status: before }, { status: payload.status });
         return { ok: true };
       });
@@ -1299,7 +1326,7 @@
         if (payload.mimeType !== 'image/webp') throw new Error('La foto debe mandarse en formato WebP');
 
         const bytes = Utilities.base64Decode(payload.base64Data);
-        if (bytes.length > MAX_UPLOAD_IMAGE_BYTES) throw new Error('Imagen demasiado pesada (máx 500KB)');
+        if (bytes.length > MAX_CATALOG_IMAGE_BYTES) throw new Error('Imagen demasiado pesada (máx 200KB)');
 
         const sh = sheet_('CATALOGO');
         const values = sh.getDataRange().getValues();

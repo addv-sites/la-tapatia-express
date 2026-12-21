@@ -195,9 +195,9 @@
     });
   }
 
-  // Toda imagen que sube el sitio se manda en WebP ≤500KB — nunca el formato
+  // Toda imagen que sube el sitio se manda en WebP ≤200KB — nunca el formato
   // ni el tamaño original del archivo que eligió el staff.
-  const MAX_UPLOAD_BYTES_ = 500 * 1024;
+  const MAX_UPLOAD_BYTES_ = 200 * 1024;
 
   function resizeImageToBase64_(file, maxDim, startQuality) {
     return new Promise((resolve, reject) => {
