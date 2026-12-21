@@ -777,10 +777,18 @@
         if (payload.status === 'entregado') {
           const email = String(found.row[found.headers.indexOf('customer_email')] || '').toLowerCase();
           if (email) awardPromoProgress_(email);
-          // Envío de cortesía: el cliente no lo pagó, pero a quien entregó sí se le debe
-          // su comisión — se marca "pendiente" para que el admin lo lleve en el control de pagos.
+          // El repartidor necesita que el negocio le pague el envío aparte (no lo
+          // descuenta de efectivo cobrado al cliente) en dos casos: envío de
+          // cortesía (tarjeta de sellos, el cliente no paga nada de envío) y
+          // pedidos por transferencia (el cliente ya pagó todo en línea, no hay
+          // efectivo que entregar). Se marca "pendiente" para el control de pagos.
           const promoAppliedCol = found.headers.indexOf('promo_applied');
-          if (promoAppliedCol >= 0 && found.row[promoAppliedCol] === true) {
+          const paymentMethodCol = found.headers.indexOf('payment_method');
+          const orderTypeCol = found.headers.indexOf('order_type');
+          const isCourtesy = promoAppliedCol >= 0 && found.row[promoAppliedCol] === true;
+          const isTransferDelivery = paymentMethodCol >= 0 && found.row[paymentMethodCol] === 'transferencia' &&
+            orderTypeCol >= 0 && found.row[orderTypeCol] === 'delivery';
+          if (isCourtesy || isTransferDelivery) {
             sh.getRange(found.rowIndex, requireCol_(found.headers, 'driver_payment_status')).setValue('pendiente');
           }
         }
@@ -815,20 +823,25 @@
     }
 
     /**
-     * Lista de envíos de cortesía (promo_applied=true, ya entregados) para el
-     * control de pagos a repartidor de /admin/pagos-repartidor/. Un pedido sin
+     * Lista de envíos que el negocio le debe pagar aparte al repartidor (ya
+     * entregados): cortesía (promo_applied=true, tarjeta de sellos) o pedidos
+     * por transferencia a domicilio (el cliente ya pagó todo en línea, no hay
+     * efectivo que entregar). Para /admin/pagos-repartidor/. Un pedido sin
      * driver_id (entregado por un link de reparto sin repartidor dado de alta en
      * DRIVERS) se agrupa aparte en el frontend — aquí se regresa tal cual viene.
      */
     function action_driverPaymentsList_() {
-      const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.promo_applied === true && o.status === 'entregado');
+      const orders = readSheetAsObjects_('PEDIDOS').filter((o) => o.status === 'entregado' &&
+        (o.promo_applied === true || (o.payment_method === 'transferencia' && o.order_type === 'delivery')));
       return {
         orders: orders.map((o) => ({
           order_id: o.order_id,
           created_at: o.created_at,
           driver_id: o.driver_id || '',
           driver_payment_status: o.driver_payment_status || 'pendiente',
-          driver_payout: o.driver_payout || 0
+          driver_payout: o.driver_payout || 0,
+          promo_applied: o.promo_applied === true,
+          payment_method: o.payment_method || ''
         }))
       };
     }
@@ -932,6 +945,7 @@
           driver_payout: get('driver_payout'),
           cash_denomination: get('cash_denomination'),
           promo_applied: get('promo_applied') === true,
+          payment_method: get('payment_method') || '',
           address_reference: get('address_reference') || ''
         },
         pickup_address: branch ? branch.address : ''

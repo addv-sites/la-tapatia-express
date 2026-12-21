@@ -59,8 +59,8 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | `catalog.create` | POST | STAFF | Da de alta un platillo nuevo (`name`, `category_id`, `category`, `price`, opcional `short_description`/`description`/`image`). Genera `product_id` slug desde el nombre (agrega sufijo `-2`, `-3`... si ya existe), `requiresValidation: true` |
 | `catalog.uploadPhoto` | POST | STAFF | Sube una foto (`payload.base64Data`, solo `image/webp`, máx 500KB) a Drive en `laTapatia/imagenes/catalogo/` (crea la ruta si falta), la hace pública por link, y actualiza la columna `image` de `CATALOGO` |
 | `order.list` | POST | STAFF | Lista pedidos (opcionalmente filtrada por `status`) para el gestor/KDS — se llama por polling cada 10-15s |
-| `driverPayments.list` | POST | STAFF | Pedidos con `promo_applied=true` ya entregados — para `/admin/pagos-repartidor/`. Un `driver_id` vacío significa que se entregó por link sin repartidor dado de alta en `DRIVERS`; el frontend lo agrupa aparte |
-| `order.driverPaymentUpdate` | POST | STAFF | Marca `driver_payment_status` (`pendiente`/`pagado`) de un envío de cortesía puntual |
+| `driverPayments.list` | POST | STAFF | Pedidos ya entregados donde el negocio le debe el envío aparte al repartidor: `promo_applied=true` (cortesía) o `payment_method=transferencia` + `order_type=delivery` (ya pagado en línea, sin efectivo que entregar) — para `/admin/pagos-repartidor/`. Regresa también `promo_applied`/`payment_method` para que el frontend muestre el motivo. Un `driver_id` vacío significa que se entregó por link sin repartidor dado de alta en `DRIVERS`; el frontend lo agrupa aparte |
+| `order.driverPaymentUpdate` | POST | STAFF | Marca `driver_payment_status` (`pendiente`/`pagado`) de un envío puntual que el negocio le debe al repartidor |
 | `client.upsertProfile` | POST | Cliente (su propio email) | Crea/actualiza `CLIENTES`, guarda dirección/teléfono |
 | `client.optInMarketing` | POST | Cliente | Guarda consentimiento explícito (LFPDPPP) |
 | `incident.report` | POST | DRIVERS | Escribe en hoja `INCIDENCIAS` |

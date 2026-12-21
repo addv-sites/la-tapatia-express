@@ -78,16 +78,24 @@
     // Desglose de dinero: lo que se cobra al cliente vs. lo que le corresponde
     // al repartidor. La ganancia del repartidor es driver_payout — el costo
     // de envío calculado por el tarifario de km al crear el pedido — no una
-    // comisión fija aparte. En un pedido de cortesía (promo_applied) el
-    // cliente paga delivery_fee=0 pero driver_payout conserva el costo real,
-    // así el repartidor cobra lo mismo aunque el negocio absorba el envío.
+    // comisión fija aparte. Dos casos sin efectivo que cuadrar en la puerta:
+    // - Cortesía (promo_applied): el cliente paga delivery_fee=0 pero
+    //   driver_payout conserva el costo real — el repartidor cobra el resto
+    //   del pedido en efectivo y el envío se lo debe el negocio aparte.
+    // - Transferencia a domicilio: el cliente ya pagó TODO en línea, no hay
+    //   nada que cobrar ni entregar — el envío completo se lo debe el negocio.
     // Si es pickup (driver_payout = 0), se muestra solo el cobro.
+    const isTransferPaid = order.payment_method === 'transferencia' && order.order_type === 'delivery';
     document.getElementById('money-card').classList.remove('hidden');
     document.getElementById('money-card').classList.add('flex');
-    if (order.promo_applied) {
+    if (order.promo_applied || isTransferPaid) {
+      document.getElementById('courtesy-banner-text').innerHTML = isTransferPaid
+        ? '<strong>Este pedido ya está pagado por transferencia.</strong> No cobres nada al cliente — pide tu pago de envío al cerrar turno en el local.'
+        : '<strong>Este envío te lo paga el local.</strong> Recuerda pedir tu pago de envío al cerrar turno — el cliente no lo cubre esta vez.';
       document.getElementById('courtesy-banner').classList.remove('hidden');
       document.getElementById('courtesy-banner').classList.add('flex');
     }
+    document.getElementById('charge-row').classList.toggle('hidden', isTransferPaid);
     document.getElementById('charge-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
     if (order.cash_denomination) {
       const change = Number(order.cash_denomination) - Number(order.total);
@@ -98,13 +106,18 @@
     }
     const commission = Number(order.driver_payout || 0);
     if (commission > 0) {
-      const handover = Number(order.total) - commission;
-      document.getElementById('handover-row').classList.remove('hidden');
-      document.getElementById('handover-row').classList.add('flex');
-      document.getElementById('handover-total').textContent = window.LTA_CATALOG.formatPrice(handover);
       document.getElementById('commission-row').classList.remove('hidden');
       document.getElementById('commission-row').classList.add('flex');
       document.getElementById('commission-value').textContent = window.LTA_CATALOG.formatPrice(commission);
+      if (isTransferPaid) {
+        document.getElementById('commission-label').textContent = 'Te debe el local';
+      } else {
+        const handover = Number(order.total) - commission;
+        document.getElementById('handover-row').classList.remove('hidden');
+        document.getElementById('handover-row').classList.add('flex');
+        document.getElementById('handover-total').textContent = window.LTA_CATALOG.formatPrice(handover);
+        document.getElementById('commission-label').textContent = '= Tu ganancia';
+      }
     }
 
     renderMap(order);

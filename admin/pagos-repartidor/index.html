@@ -51,7 +51,7 @@
   </div>
   <div class="hidden md:flex min-w-0 flex-col leading-tight">
     <span class="font-headline-sm text-headline-sm text-primary truncate">Pagos a repartidor</span>
-    <span class="font-label-sm text-[10px] text-on-surface-variant truncate">Envíos de cortesía por liquidar</span>
+    <span class="font-label-sm text-[10px] text-on-surface-variant truncate">Envíos por liquidar al repartidor</span>
   </div>
   <button id="btn-signout-header" class="font-label-md text-label-md text-on-surface-variant hover:text-error whitespace-nowrap">Salir</button>
 </header>
@@ -63,7 +63,7 @@
     <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex items-start gap-3">
       <svg class="w-5 h-5 text-tertiary shrink-0 mt-0.5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-cake"/></svg>
       <p class="font-body-sm text-[12.5px] text-on-surface-variant">
-        Cuando un pedido usa un crédito de la tarjeta de sellos, el cliente no paga el envío — pero a quien entregó sí se le debe su comisión. Aquí se lleva el control de qué envíos de cortesía ya se liquidaron y cuáles siguen pendientes.
+        Hay dos casos en los que a quien entregó se le debe pagar el envío aparte, en vez de que se lo cobre al cliente: cuando el pedido usa un crédito de la tarjeta de sellos (envío de cortesía) y cuando el pedido a domicilio se pagó por transferencia (el cliente ya pagó todo en línea). Aquí se lleva el control de cuáles ya se liquidaron y cuáles siguen pendientes.
       </p>
     </div>
 
@@ -76,7 +76,7 @@
     </div>
 
     <div id="driver-groups" class="flex flex-col gap-3"></div>
-    <p id="empty-state" class="hidden text-center font-body-sm text-body-sm text-on-surface-variant py-10">No hay envíos de cortesía registrados todavía.</p>
+    <p id="empty-state" class="hidden text-center font-body-sm text-body-sm text-on-surface-variant py-10">No hay envíos pendientes de pago al repartidor.</p>
   </div>
 </main>
 
