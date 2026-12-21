@@ -38,7 +38,7 @@
         try {
           const data = await window.LTA_API.callAction('order.list', {}, token);
           const active = (data.orders || []).filter((o) =>
-            o.status !== 'entregado' && o.status !== 'cancelado' && o.status !== 'abandonado'
+            o.status !== 'entregado' && o.status !== 'cancelado' && o.status !== 'abandonado' && o.status !== 'rechazado'
           );
           if (active.length > 0) {
             document.getElementById('pedidos-count').textContent = active.length;
