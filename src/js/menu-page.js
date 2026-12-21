@@ -721,6 +721,16 @@
         .filter(Boolean)
         .concat(groups.filter((g) => !CATEGORY_ORDER.includes(g.category_id)));
 
+      // Las pastillas de filtro salen del mismo catálogo que las secciones —
+      // antes vivían hardcodeadas en el HTML y una categoría nueva (ej.
+      // "Bebidas") nunca aparecía ahí aunque sus platillos sí se listaran.
+      const pillRow = document.getElementById('category-pill-row');
+      pillRow.innerHTML = orderedGroups.map((group, i) =>
+        '<a href="#' + group.category_id + '" class="category-pill shrink-0 px-3 py-1.5 rounded-full border-[1.5px] font-label-md text-label-md transition-colors' +
+        (i === 0 ? ' bg-primary text-on-primary border-primary shadow-sm' : ' text-on-surface-variant border-outline-variant') + '">' +
+        window.LTA_ESCAPE.html(group.category) + '</a>'
+      ).join('');
+
       sections.innerHTML = '';
       orderedGroups.forEach((group) => {
         const section = document.createElement('section');
@@ -759,9 +769,9 @@
     // automático un instante tras un click manual en una pastilla.
     let suppressSpyUntil = 0;
     let setActivePillRef = null;
-    let pillClicksBound = false;
     function setupCategorySpy() {
       if (categorySpyObserver) categorySpyObserver.disconnect();
+      const pillRow = document.getElementById('category-pill-row');
       const pills = Array.from(document.querySelectorAll('.category-pill'));
       if (!pills.length) return;
 
@@ -779,13 +789,16 @@
       }
       setActivePillRef = setActivePill;
 
-      if (!pillClicksBound) {
-        pillClicksBound = true;
-        pills.forEach((p) => {
-          p.addEventListener('click', () => {
-            suppressSpyUntil = Date.now() + 400;
-            if (setActivePillRef) setActivePillRef(p.getAttribute('href').slice(1));
-          });
+      // Delegado en el contenedor (no en cada <a>): las pastillas se vuelven a
+      // generar por completo en cada renderMenu (revalidación incluida), un
+      // listener por elemento se perdería en la siguiente recarga de datos.
+      if (!pillRow.dataset.clickBound) {
+        pillRow.dataset.clickBound = '1';
+        pillRow.addEventListener('click', (e) => {
+          const p = e.target.closest('.category-pill');
+          if (!p) return;
+          suppressSpyUntil = Date.now() + 400;
+          if (setActivePillRef) setActivePillRef(p.getAttribute('href').slice(1));
         });
       }
 
