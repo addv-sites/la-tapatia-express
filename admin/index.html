@@ -11,7 +11,36 @@
 </head>
 <body class="bg-crema-bg text-on-surface font-body-md antialiased min-h-screen">
 
-<header class="fixed top-0 left-0 right-0 h-16 bg-surface/90 backdrop-blur-xl shadow-sm z-50 flex items-center justify-between px-6">
+<nav class="hidden md:flex fixed top-0 left-0 bottom-0 w-20 bg-surface-container-lowest border-r border-outline-variant/30 flex-col items-center py-4 gap-1.5 z-50" aria-label="Secciones del panel">
+  <a href="./" class="w-12 h-12 rounded-xl bg-primary text-on-primary flex items-center justify-center font-headline-sm text-[13px] font-extrabold mb-2 shrink-0 ring-2 ring-primary/40 ring-offset-2 ring-offset-surface-container-lowest" aria-label="Inicio del panel" aria-current="page" title="Inicio">LT</a>
+
+  <a href="catalogo/" class="w-16 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl shrink-0 text-on-surface-variant hover:bg-crema-surface hover:text-primary transition-colors" title="Catálogo &amp; Precios">
+    <svg class="w-5 h-5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-tostada"/></svg>
+    <span class="font-label-sm text-[8.5px] font-bold leading-[1.05] text-center">Catálogo</span>
+  </a>
+  <a href="pedidos/" class="w-16 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl shrink-0 text-on-surface-variant hover:bg-crema-surface hover:text-primary transition-colors" title="Pedidos">
+    <svg class="w-5 h-5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-soup"/></svg>
+    <span class="font-label-sm text-[8.5px] font-bold leading-[1.05] text-center">Pedidos</span>
+  </a>
+  <a href="incidencias/" class="w-16 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl shrink-0 text-on-surface-variant hover:bg-crema-surface hover:text-primary transition-colors" title="Incidencias">
+    <svg class="w-5 h-5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-alert"/></svg>
+    <span class="font-label-sm text-[8.5px] font-bold leading-[1.05] text-center">Incidencias</span>
+  </a>
+  <a href="config-envio/" class="w-16 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl shrink-0 text-on-surface-variant hover:bg-crema-surface hover:text-primary transition-colors" title="Configuraciones">
+    <svg class="w-5 h-5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-tune"/></svg>
+    <span class="font-label-sm text-[8.5px] font-bold leading-[1.05] text-center">Config</span>
+  </a>
+  <a href="clientes/" class="w-16 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl shrink-0 text-on-surface-variant hover:bg-crema-surface hover:text-primary transition-colors" title="Clientes">
+    <svg class="w-5 h-5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-person"/></svg>
+    <span class="font-label-sm text-[8.5px] font-bold leading-[1.05] text-center">Clientes</span>
+  </a>
+  <a href="pagos-repartidor/" class="w-16 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl shrink-0 text-on-surface-variant hover:bg-crema-surface hover:text-primary transition-colors" title="Pagos a repartidor">
+    <svg class="w-5 h-5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-cake"/></svg>
+    <span class="font-label-sm text-[8.5px] font-bold leading-[1.05] text-center">Pagos</span>
+  </a>
+</nav>
+
+<header class="fixed top-0 left-0 right-0 md:left-20 h-16 bg-surface/90 backdrop-blur-xl shadow-sm z-40 flex items-center justify-between px-6">
   <div class="flex items-center gap-3">
     <span class="font-headline-sm text-headline-sm text-primary">La Tapatía Express</span>
     <span class="font-label-sm text-label-sm text-on-surface-variant">Panel de Administración</span>
@@ -19,77 +48,90 @@
   <button id="btn-signout-header" class="hidden font-label-md text-label-md text-on-surface-variant hover:text-error">Cerrar sesión</button>
 </header>
 
-<main class="pt-16 min-h-screen">
+<main class="pt-16 md:pl-20 min-h-screen">
   <div id="auth-gate" class="min-h-[80vh] flex items-center justify-center"></div>
 
-  <div id="dashboard-content" class="hidden max-w-2xl mx-auto px-6 py-10 flex flex-col gap-4">
+  <div id="dashboard-content" class="hidden max-w-5xl mx-auto px-6 py-10 flex flex-col gap-4">
     <p id="dashboard-greeting" class="font-body-sm text-body-sm text-on-surface-variant"></p>
 
-    <a href="catalogo/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-      <div class="w-11 h-11 rounded-xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
+    <div class="grid grid-cols-2 gap-3 md:max-w-md">
+      <div class="bg-primary-fixed rounded-2xl px-4 py-3 flex flex-col gap-0.5">
+        <span class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-primary/70">Pedidos activos</span>
+        <span class="font-price-lg text-price-lg text-primary"><span id="pedidos-count-wrap" class="hidden"><span id="pedidos-count">0</span></span></span>
+      </div>
+      <div class="bg-error-container rounded-2xl px-4 py-3 flex flex-col gap-0.5">
+        <span class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-error/70">Incidencias sin resolver</span>
+        <span class="font-price-lg text-price-lg text-error"><span id="incidencias-count-wrap" class="hidden"><span id="incidencias-count">0</span></span></span>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-3 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-4">
+    <a href="catalogo/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 md:flex-col md:items-start md:gap-2.5 md:p-5 shadow-sm hover:shadow-md transition-shadow">
+      <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
         <svg class="w-6 h-6" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-tostada"/></svg>
       </div>
       <div class="min-w-0 flex-1">
         <p class="font-label-md text-label-md text-on-surface font-bold">Catálogo &amp; Precios</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Editar platillos, precios y fotos</p>
       </div>
-      <svg class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <svg class="w-4 h-4 text-on-surface-variant shrink-0 md:hidden" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
     </a>
 
-    <a id="pedidos-card" href="pedidos/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-      <div class="w-11 h-11 rounded-xl bg-secondary-fixed text-secondary flex items-center justify-center shrink-0">
+    <a id="pedidos-card" href="pedidos/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 md:flex-col md:items-start md:gap-2.5 md:p-5 shadow-sm hover:shadow-md transition-shadow">
+      <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-secondary-fixed text-secondary flex items-center justify-center shrink-0">
         <svg class="w-6 h-6" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-soup"/></svg>
       </div>
       <div class="min-w-0 flex-1">
-        <p class="font-label-md text-label-md text-on-surface font-bold">Pedidos<span id="pedidos-count-wrap" class="hidden text-primary"> · <span id="pedidos-count">0</span> activos</span></p>
+        <p class="font-label-md text-label-md text-on-surface font-bold">Pedidos</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Comandas en vivo, cambia estados</p>
       </div>
-      <svg class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <svg class="w-4 h-4 text-on-surface-variant shrink-0 md:hidden" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
     </a>
 
-    <a id="incidencias-card" href="incidencias/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-      <div class="w-11 h-11 rounded-xl bg-error/15 text-error flex items-center justify-center shrink-0">
+    <a id="incidencias-card" href="incidencias/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 md:flex-col md:items-start md:gap-2.5 md:p-5 shadow-sm hover:shadow-md transition-shadow">
+      <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-error/15 text-error flex items-center justify-center shrink-0">
         <svg class="w-6 h-6" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-alert"/></svg>
       </div>
       <div class="min-w-0 flex-1">
-        <p class="font-label-md text-label-md text-on-surface font-bold">Incidencias<span id="incidencias-count-wrap" class="hidden text-error"> · <span id="incidencias-count">0</span> sin resolver</span></p>
+        <p class="font-label-md text-label-md text-on-surface font-bold">Incidencias</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Reportes de clientes y repartidores</p>
       </div>
-      <svg class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <svg class="w-4 h-4 text-on-surface-variant shrink-0 md:hidden" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
     </a>
 
-    <a href="config-envio/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-      <div class="w-11 h-11 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
+    <a href="config-envio/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 md:flex-col md:items-start md:gap-2.5 md:p-5 shadow-sm hover:shadow-md transition-shadow">
+      <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
         <svg class="w-6 h-6" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-tune"/></svg>
       </div>
       <div class="min-w-0 flex-1">
         <p class="font-label-md text-label-md text-on-surface font-bold">Configuraciones</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Envío, comisión y horario</p>
       </div>
-      <svg class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <svg class="w-4 h-4 text-on-surface-variant shrink-0 md:hidden" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
     </a>
 
-    <a href="clientes/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-      <div class="w-11 h-11 rounded-xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
+    <a href="clientes/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 md:flex-col md:items-start md:gap-2.5 md:p-5 shadow-sm hover:shadow-md transition-shadow">
+      <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
         <svg class="w-6 h-6" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-person"/></svg>
       </div>
       <div class="min-w-0 flex-1">
         <p class="font-label-md text-label-md text-on-surface font-bold">Clientes</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Directorio, historial y exportar</p>
       </div>
-      <svg class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <svg class="w-4 h-4 text-on-surface-variant shrink-0 md:hidden" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
     </a>
 
-    <a href="pagos-repartidor/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
-      <div class="w-11 h-11 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
+    <a href="pagos-repartidor/" class="flex items-center gap-3.5 bg-crema-surface rounded-2xl p-4 md:flex-col md:items-start md:gap-2.5 md:p-5 shadow-sm hover:shadow-md transition-shadow">
+      <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
         <svg class="w-6 h-6" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-cake"/></svg>
       </div>
       <div class="min-w-0 flex-1">
         <p class="font-label-md text-label-md text-on-surface font-bold">Pagos a repartidor</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Envíos de cortesía por liquidar</p>
       </div>
-      <svg class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
+      <svg class="w-4 h-4 text-on-surface-variant shrink-0 md:hidden" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-arrow-right"/></svg>
     </a>
+    </div>
 
     <p class="font-label-sm text-[10px] uppercase tracking-wider font-bold text-on-surface-variant mt-2 mb-1">Guías rápidas</p>
 
