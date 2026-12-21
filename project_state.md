@@ -1,6 +1,6 @@
 # Estado del Proyecto — La Tapatía Ahogadas
 
-Última actualización: 2026-10-05
+Última actualización: 2026-12-21
 
 ## Qué existe hoy
 
@@ -28,8 +28,8 @@
 2. Sin dominio propio — `usuario.github.io/repo`.
 3. Autenticación: Google Sign-In en 4 niveles — STAFF (whitelist), cliente (abierto), ADDV (dominio `@addv.mx`), DRIVERS (whitelist). Verificación siempre server-side vía Apps Script (token, nunca email declarado por el cliente).
 4. Flujo de pedido: el sitio escribe el pedido como `pendiente` en Sheets (folio simple `#TA-0001`) **antes** de abrir WhatsApp; folio va como primera línea del mensaje. Si no se concreta, se borra desde el gestor (borrado real, no soft-cancel, por instrucción explícita).
-5. Envío a domicilio: sí existe. Tarifa **variable por zona/distancia** (Z1/Z2/Z3), editable desde el admin — no costo fijo único (se corrigió una contradicción inicial).
-6. App repartidor: se construye ahora, mismo patrón de arquitectura (Google Sign-In + hoja DRIVERS + Apps Script recibe GPS del navegador). Comisión: **monto fijo por entrega**, configurable desde admin.
+5. Envío a domicilio: sí existe. Tarifa **variable por zona/distancia** (Z1/Z2/Z3), editable desde el admin — no costo fijo único (se corrigió una contradicción inicial). **Superseded (2026-10-05):** las 3 zonas fijas Z1/Z2/Z3 se reemplazaron por un tarifario configurable km→costo (`resolveDeliveryTariff_`), con costo por km extra y distancia máxima de entrega — ver sección "Modo solo para llevar + tarifario de envío configurable".
+6. App repartidor: se construye ahora, mismo patrón de arquitectura (Google Sign-In + hoja DRIVERS + Apps Script recibe GPS del navegador). Comisión: **monto fijo por entrega**, configurable desde admin. **Superseded (2026-12-12):** la ganancia del repartidor (`driver_payout`) ahora sale del mismo tarifario por km del envío, no de una comisión fija global — persiste aunque una promo ponga el envío en $0 para el cliente.
 7. Mapas/geolocalización: OpenStreetMap + Leaflet + Nominatim — gratis, sin llave. Nunca Google Maps Platform (tiene costo). Se elimina cualquier promesa de "tráfico en vivo" real que no se pueda respaldar con datos verdaderos.
 8. Multi-sucursal: `branch_id` en el esquema desde v1, pero lógica de una sola sucursal (Morelia) — no hay segunda sucursal confirmada todavía.
 9. Dueño de la cuenta Google/Apps Script del proyecto: **ADDV** (Workspace ya existente — costo preexistente, no nuevo por este proyecto).
@@ -46,7 +46,8 @@
 - Horarios, montos exactos de tarifas de envío por zona (Z1/Z2/Z3 son placeholders del mock, no confirmados).
 - Redacción final del aviso de privacidad (LFPDPPP) — placeholder hasta validación legal.
 - Segunda sucursal: ¿roadmap futuro confirmado o solo posibilidad?
-- Assets de marca reales (logo, tipografía oficial) si difieren del sistema provisional ya definido en `DESIGN.md`.
+- [x] Assets de marca reales — **resuelto (2026-12-20):** favicon/iconos PWA/apple-touch-icon reemplazados por la mascota real (chile con sombrero), generados desde `assets/img/mascot-source.png`.
+- Revisión por abogado del texto de `/legal/` (aviso de privacidad + T&C) — implementado como punto de partida (2026-10-05), sigue sin validación legal real.
 
 ## Progreso de construcción
 
@@ -205,3 +206,114 @@ Propuesta visual/funcional (Artifact) revisada y ajustada por el usuario antes d
   - Agregar en `CLIENTES` las columnas `accepted_terms_version`, `accepted_terms_at`, `promo_consecutive_orders`, `promo_free_delivery_credits`.
   - Llenar `legal_entity_name` en Envío > Aviso de privacidad, y la tabla de tarifas + WhatsApp del servicio de reparto en sus pestañas correspondientes.
   - Idealmente, que un abogado revise el texto de `/legal/` antes de considerarlo definitivo.
+
+## Notificaciones en más páginas + vibración más rica (2026-10-05)
+
+- [x] Vibración `[400,150,400]ms` (fallback silencioso en iOS) y campanada de 3 parciales con decay ~1.1s en cada cambio de estado de pedido; mensaje de `en_reparto` pasa de "En camino" a "Tu pedido va en camino". Commit `9130fec`.
+- [x] La campana (`order-notifications.js`) antes solo vivía en Home/Menú — se extendió a `contacto/`, `ubicacion/`, `cuenta/perfil`, `cuenta/historial` y `cuenta/rastreo`, para que un cliente con sesión vea el cambio de estado en cualquier página pública. Commit `ae71929`.
+
+## Rehace captura de dirección: calle+número, mapa que nunca bloquea, onboarding con vista fija (2026-10-05)
+
+- [x] Causa raíz de "no encuentra mi dirección": `order.create` volvía a geocodificar el texto desde cero en vez de usar el pin que el cliente ya había confirmado en el mapa. Ahora usa `delivery_lat`/`delivery_lng` del payload, con fallback a geocodificar solo si no llegaron coordenadas.
+- Checkout: separa Calle y Número (antes un solo campo libre), botón "Buscar dirección" explícito (ya no busca solo al escribir). Mapa oculto hasta que hay algo que mostrar, aparece arriba de los campos. La búsqueda nunca termina en callejón sin salida — cae de calle exacta a colonia a centro de Morelia, siempre con un pin puesto.
+- Onboarding: primera vez/invitado ve el flujo completo; al confirmar pasa a una tarjeta fija (texto + link de Google Maps generado sin API) con botón Editar. Clientes con sesión que ya tienen `address_lat`/`address_lng` guardados (columnas nuevas en `CLIENTES`) entran directo a la vista fija la siguiente vez.
+- Propuesta visual revisada y aprobada por el usuario vía Artifact antes de implementar. Commit `8906f42`.
+
+## Promociones: UX de autoguardado + indicador en CRM (2026-10-05)
+
+- [x] Admin config-envío: el switch de entrega a domicilio pasó a banner a todo color (verde=entrega+recoger, mostaza=solo para llevar) que guarda solo al mover, sin esperar al botón "Guardar". Admin clientes: mismo tratamiento para el panel de promociones (banner rojo si está activo) + stepper +/- para el umbral. Cuenta del cliente: "Mis promociones" pasó de puntos de progreso a tarjeta de sellos (iconos de línea del sprite, sin emoji). Propuestas visuales aprobadas vía Artifact antes de construir. Commit `ee74da8`.
+- [x] `client.listAll` ahora regresa `promo_consecutive_orders`/`promo_free_delivery_credits` (ya existían en `CLIENTES` pero no se exponían). En `admin/clientes`: chip "Con envío gratis (N)" para filtrar, badge por fila, sección "Promoción" en el detalle del cliente. Commit `68cb613`.
+
+## Auditoría de seguridad/robustez + fix crash del repartidor al iniciar ruta (2026-12-01)
+
+Bug reportado: generar el link mágico de reparto y compartirlo por WhatsApp trababa la app del repartidor al abrirlo. Causa: `renderMap()` reinicializaba Leaflet sobre el mismo contenedor en cada refresco (`reparto-link.js` y `reparto-app.js`), y el error se disfrazaba como "link no disponible" en vez de mostrarse como lo que era.
+
+Junto con el fix se hizo una auditoría completa del proyecto (9 hallazgos corregidos):
+- `order.trackingRead` ya no expone la fila completa del pedido (tapaba `delivery_token` a quien adivinara teléfono+folio).
+- `order.create` resuelve precio/cantidad contra `CATALOGO`, nunca confía en lo que manda el navegador.
+- Un repartidor logueado ya no puede tocar pedidos que no son suyos (STAFF conserva acceso total).
+- Texto de clientes (nombre, notas, dirección, perfil) ya no se guarda crudo en Sheets — evita inyección de fórmulas.
+- XSS almacenado corregido en paneles de pedidos/clientes/analítica (helper nuevo compartido `src/js/html-escape.js`).
+- El polling de `admin-pedidos.js` y `reparto-app.js` avisa y regresa al login si el token muere, en vez de quedarse pegado en silencio.
+- 7 acciones que tronaban con error nativo de Apps Script si faltaba una columna en la hoja real ahora dan un mensaje claro.
+- Se quitó un `withLock_` anidado en `awardPromoProgress_` que liberaba el candado del padre antes de tiempo.
+- `geo.search`/`geo.reverseGeocode` tienen su propio límite de uso.
+
+Commit `f61c3e9`. Fix rápido de seguimiento (`ea6c9d0`, 2026-12-01): `deliveryWhatsapp` llegaba como `Number` cuando la celda de Sheets era numérica, `.replace` tronaba y mandaba toda la pantalla a "No autorizado".
+- **Pendiente del usuario:** repegar `apps-script/Code.gs` y "Nueva versión" para que los fixes de seguridad del backend tomen efecto en producción.
+
+## Mejoras de búsqueda de dirección + dirección real en Mi Cuenta (2026-12-01/02)
+
+- [x] Sugerencias de calle con colonia como subtítulo + tag de precisión ("Precisión de calle"/"Zona aproximada"), escapadas con `LTA_ESCAPE`. Modo guiado con botón "usar mi ubicación actual" (GPS) cuando la búsqueda no encuentra nada. Commit `b98b74d`. Prueba e2e nueva corrida contra Chromium real headless vía Playwright (`7ea2536`).
+- [x] Arreglo de 9 fallas preexistentes en la suite e2e (puerto de Playwright chocaba con un servicio del sistema, auto-login de dev disparaba en los tests, selectores renombrados por refactors anteriores) — **27/27 passing**. Commit `8eb6e47`.
+- [x] `cuenta/perfil` gana el mismo buscador+mapa+GPS del checkout, guarda `address_lat`/`address_lng` reales (el backend ya los soportaba, nunca se mandaban desde el perfil). 3 pruebas e2e nuevas, suite completa **30/30**. Commit `3719f19`.
+- [x] El recuadro de mapa (checkout y Mi Cuenta) pasó de vacío/oculto a 3 estados explícitos: idle (ícono + texto explicando qué va ahí), loading (skeleton + spinner al teclear, sin esperar el debounce), ready (mapa real). Ícono de lupa nuevo (`icon-search`) como botón de búsqueda inmediata. 4 pruebas e2e nuevas/actualizadas, suite **32/32**. Commit `a734704`.
+- [x] Placeholder de dirección en Mi Cuenta usaba una dirección real como ejemplo — corregido a describir el formato esperado + pista fija bajo el label. Commit `3c4243f`.
+
+## Fix Total en $0 tras confirmar pedido + desglose de precio (2026-12-07)
+
+- [x] El Total del carrito nunca se calculaba (`currentOrderType()` quedaba en un scope distinto al de `refreshDeliveryQuote`/`renderCartTotals`, que tronaban en silencio dentro de una promesa sin manejar). Además, al vaciar el carrito tras confirmar el pedido se repintaba el bloque Subtotal/Total ya vacío, mostrando $0 encima del panel de éxito con el total real. `order.create` ahora regresa `subtotal`. e2e nueva cubre pickup y domicilio de punta a punta. Commit `ac14207`.
+
+## Rechazo de pedidos, envío de cortesía, pagos a repartidor y reportes de cliente (2026-12-10)
+
+- [x] Admin: card de pedido separa bloques Cliente/Repartidor para distinguir a quién se le escribe por WhatsApp; etiquetas pickup/delivery en la app repartidor. Commit `04a9208`.
+- [x] `/repartidor/d/` desglosa cobro al cliente, entrega al negocio y ganancia en una sola tarjeta con la resta explícita (antes eran tarjetas separadas que obligaban a inferir). Commit `2668331`.
+- [x] `cuenta/rastreo` gana botón "Ver detalles de precio" (subtotal/envío/total); Historial separa pedido activo de anteriores con badges de status por color; notificaciones de la campana navegan al historial; admin gana botón para **rechazar** pedidos pendientes con motivo real (`reject_reason`), con copy de campana al cliente según el motivo elegido. Commit `767c780`.
+- [x] Historial: el pedido activo pasó a tarjeta destacada en vivo (punto verde animado + estado legible según pickup/domicilio), pedidos anteriores se pliegan en acordeón. Commit `37af59c`.
+- [x] Status `rechazado` con motivo real (nunca una excusa inventada); banner de envío gratis en home/checkout y aviso de cortesía al repartidor cuando el negocio cubre el envío; control de pagos pendientes a repartidor en `/admin/pagos-repartidor/` (incluye envíos por link sin repartidor registrado); tarjeta de sellos visual en el CRM; **reporte de incidencia del cliente por pedido**, con fotos comprimidas a WebP (≤512KB entonces, bajado a 200KB después — ver sección de Incidencias) en el navegador antes de subir. Commit `5efc733` — esta es la primera versión de lo que luego se convierte en el panel de Incidencias del 21 de diciembre.
+- [x] `pickAddressResult` bloqueaba la dirección elegida igual que el perfil guardado (antes quedaba editable, lo que la recomponía y duplicaba). Se guarda snapshot de `address_reference` al crear el pedido, visible en `/repartidor/d/` como "Referencias: ...". Commit `280de20`.
+- [x] Checkout homologado con el campo único de búsqueda de `/cuenta/perfil/` (antes Calle+Número+CP+Colonia+botón, que era justo lo que duplicaba la dirección). Agrega campo real de Referencias en el checkout (invitado o logueado). Commit `f55ea8b`.
+- **Pendiente del usuario:** repegar `Code.gs` (varios de estos commits tocan backend: `reject_reason`, `driver_payment_status`, incidencias, snapshot de referencia) y revisar columnas nuevas en `docs/google-sheets-setup.md`.
+
+## Fix espaciado checkout + ganancia de repartidor desde el tarifario (2026-12-12)
+
+- [x] `#field-address`/`#address-form` tenían `flex-col`/`gap` sin la clase `flex` base — el botón "Confirmar esta dirección" quedaba pegado al label de Referencias. Commit `fdde9eb`.
+- [x] `driver_payout` (columna nueva en `PEDIDOS`) se calcula junto con `delivery_fee` al crear el pedido y persiste aunque una promo ponga `delivery_fee` en 0 para el cliente — reemplaza la comisión fija global de `CONFIG` (eliminada). Commit `d659bb1`. Ver actualización de la Decisión tomada #6 arriba.
+
+## Home desktop + compartir seguimiento (2026-12-15)
+
+- [x] Hero a 2 columnas, Favoritos y Cómo funciona en grid de 3, contenedor `lg:max-w-[1360px]` — Home ahora congruente con el layout de escritorio de `/menu/`. Commit `5f5d22c`.
+- [x] Botón "Guardar mi seguimiento" en la pantalla de éxito del pedido, usa `navigator.share()` (fallback a copiar al portapapeles). Commit `21c1a48`.
+
+## Fix scroll-spy de categorías + forma de pago + fix de columnas PEDIDOS (2026-12-16)
+
+- [x] El scroll-spy del menú elegía "la primera sección visible en orden de documento" — con categorías cortas que caben junto a la anterior, esa primera casi siempre era la sección previa, nunca la tocada; el click sí scrolleaba pero la pastilla nunca cambiaba. Corregido: la activa es la última sección cuyo borde superior ya cruzó la línea del header, más resaltado optimista inmediato al click. Commit `453d597`.
+- [x] **Forma de pago (efectivo/transferencia)** obligatoria antes de enviar el pedido. Transferencia genera referencia (folio sin símbolos) y muestra los datos bancarios configurados en el admin con botón de copiar; "Ya pagué" confirma con 4s para deshacer antes de avisar al servidor y ocultar los datos del lado del cliente. Admin: pestaña Pago en Configuraciones — los datos bancarios nunca viajan por `config.read` público, solo por `config.readFull` (STAFF) y en el momento del pago. Commit `00d745e`.
+- [x] `appendRow_` escribe por posición, no por nombre de encabezado — el orden en el código no coincidía con el orden real de columnas en el Sheet del negocio (`total`, `driver_payout`, `delivery_token`, `delivery_token_status` estaban en otro lugar). Ajustado para calzar exacto contra la hoja real. Commit `48c83a5`.
+- **Pendiente del usuario:** repegar `Code.gs` (forma de pago agrega `config.readFull` y columnas de pago) y agregar la pestaña "Pago" con los datos bancarios reales.
+
+## Limpieza de imágenes, branding, analítica y catálogo (2026-12-20)
+
+- [x] Límite de tamaño/formato de imagen unificado (WebP, 500KB) entre catálogo, comprobantes de pago e incidencias — antes divergían entre endpoints. Badge de transferencia en el Kanban reordenado a dos líneas para no encimarse con el botón inferior. Commit `517f0e4`.
+- [x] Fix: contador de "pedidos activos" en la portada del admin no excluía pedidos rechazados (`admin-dashboard.js` divergió del filtro de `admin-pedidos.js`). Commit `61a3933`.
+- [x] Fix: `atob()` del JWT de Google Sign-In regresa string binario Latin-1 — pasarlo directo a `JSON.parse` rompía caracteres UTF-8 multibyte (nombres con acentos se veían mojibake, ej. "AdministraciÃ³n"). Commit `97f8fd6`.
+- [x] `og:image`/`twitter:image` en Home y `/menu/` (recorte 1200×630 del hero) — sin esto, compartir el link en WhatsApp/Telegram no mostraba preview visual. Commit `e0f5234`.
+- [x] Favicon/íconos PWA placeholder "LT" reemplazados por la mascota real (chile con sombrero): `favicon.ico`, `icon-192/512`, `icon-maskable-512`, `apple-touch-icon`, generados desde `assets/img/mascot-source.png`. Commit `001c027`.
+- [x] El comprobante de pago se manda a la papelera de Drive al cerrar el pedido (entregado/cancelado/rechazado/abandonado) — ya no se acumula indefinidamente. Fotos de catálogo bajan de 500KB a 200KB. Commit `cc6a0aa`.
+- [x] Top clientes de analítica ahora suma pedidos de invitado (agrupados por teléfono, etiqueta "Invitado" — antes se excluían por no tener `customer_email`). Tarjeta nueva de top 5 productos más vendidos. Commit `3b777c1`.
+- [x] El toast de Gestión de Catálogo gana estado de carga persistente (`LTA_TOAST.showLoading`, spinner) al editar un precio — antes no había señal visible hasta que la petición terminaba. Commit `a07bc03`.
+- [x] Mapa de calor (`leaflet.heat`) reemplazado por burbujas numeradas agrupadas por rejilla — con pocos pedidos geocodificados el calor casi no se veía aunque ya hubiera ventas; quita la dependencia del plugin `leaflet.heat`. Commit `bb1bbd4`.
+- [x] Fix: pastillas de categoría del menú público estaban hardcodeadas (6 fijas) mientras las secciones ya se generaban del catálogo en vivo — una categoría nueva (ej. "Bebidas") mostraba sus platillos pero nunca aparecía como pastilla. Ahora ambas salen de la misma fuente, clicks delegados en el contenedor. Commit `bea9852`.
+- [x] **Cuenta regresiva de pago pendiente + auto-cancelado:** el comprobante de transferencia solo se podía subir en la pantalla de "pedido creado" — si el cliente cambiaba de pestaña, perdía la única forma de mandarlo. Ahora `/cuenta/rastreo/` también permite subirlo (mismo `order.reportPayment`), y ambas pantallas muestran banner con cuenta regresiva real. `checkPaymentTimeouts` corre cada 5 min (trigger de tiempo, setup manual con `setupPaymentTimeoutTrigger`) y cancela pedidos sin comprobante pasados 10 min, dejando el motivo en `reject_reason`. Requiere scope `script.scriptapp` en `appsscript.json`. Commit `5b0b4fd`.
+- **Pendiente del usuario:** repegar `Code.gs` (varios tocan backend: límites de imagen, borrado de comprobante, analítica, timeout de pago) y correr `setupPaymentTimeoutTrigger` una vez desde el editor de Apps Script para instalar el trigger de 5 min.
+
+## Panel de Incidencias en el admin (2026-12-21)
+
+Usuario reportó: cuando un cliente o repartidor reporta un problema con un pedido, no había ningún lugar en el admin para verlo ni darle seguimiento — se guardaba en la hoja `INCIDENCIAS` pero nadie lo leía.
+
+- [x] Backend: nuevas acciones `incident.list` (STAFF, lista incidencias con detalle del pedido) e `incident.resolve` (STAFF, marca resuelta con nota real del staff — `resolution`/`resolved_by`/`resolved_at`).
+- [x] Página nueva `admin/incidencias/` + tarjeta y badge de conteo "sin resolver" en el dashboard admin. Cada tarjeta: folio, quién reportó, motivo, fotos, botones "Responder por WhatsApp" y "Marcar resuelto" (popover con nota de texto libre, mismo patrón que el rechazo de pedidos).
+- [x] **Fix de seguimiento mismo día:** el usuario reportó (captura real) que para pedidos reportados por link de reparto ya expirado, la tarjeta no mostraba ni teléfono ni historial del pedido — porque el cruce con `PEDIDOS` era en vivo, y si el pedido ya se había borrado (ej. abandonados que el admin limpia), el dato se perdía. Se agregó snapshot del pedido (`order_snapshot`, JSON con nombre/teléfono/qué pidió/dirección/total) al momento de reportar la incidencia, tanto para reportes de cliente como de repartidor — sobrevive aunque la fila de `PEDIDOS` se borre después. Botón "Ver pedido" expandible en cada tarjeta. Límite de fotos de incidencia del cliente bajado de 500KB a 200KB (mismo límite que catálogo), `maxDim` de compresión bajado de 1600 a 1200 para converger mejor al tope sin bajar tanto la calidad.
+- Commits `9fbbade`, `ec4c0a1`.
+- **Limitación conocida, no corregible retroactivamente:** incidencias reportadas antes de este fix (ej. las de `#TA-0057` de la captura) no tienen snapshot — si el pedido ya se borró, el teléfono/historial de esos reportes específicos ya no se puede recuperar (regla anti-invención del proyecto: nunca se inventa un dato faltante).
+- **Pendiente del usuario:** ya hecho — repegó `Code.gs` y agregó la columna `order_snapshot` a la hoja `INCIDENCIAS`. Confirmado en producción.
+
+## Próximo paso (actualizado 2026-12-21)
+
+El sistema lleva meses operando con pedidos reales (folios `#TA-00XX` reales en las capturas del usuario, no datos de prueba). Backend, Sheets y OAuth están desplegados y se han repegado/redesplegado muchas veces conforme se agregan acciones nuevas — es un paso manual recurrente, no un pendiente puntual. Las 6 superficies (sitio público, admin catálogo, admin pedidos/KDS, portal cliente, analítica, app repartidor) están en uso activo, más el panel de Incidencias nuevo.
+
+Pendientes reales abiertos a esta fecha:
+- Revisión legal del texto de `/legal/` (aviso de privacidad + T&C) — sigue siendo un punto de partida, no asesoría legal validada.
+- Segunda sucursal: sin confirmar si es roadmap real.
+- Precios/horarios/montos de tarifario de envío: confirmar que los valores cargados en producción ya son los reales del negocio (no se pudo verificar desde esta sesión de documentación sin acceso al Sheet en vivo).
+- Hay un archivo modificado sin commitear en el working tree (`analitica/panel/index.html`, cambia "Por zona de envío" → "Por distancia de envío") que no corresponde a ninguna sesión documentada — no se tocó al escribir esta documentación, queda para que el usuario decida si lo completa o lo descarta.
