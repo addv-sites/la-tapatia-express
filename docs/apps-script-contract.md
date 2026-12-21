@@ -37,14 +37,14 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | `config.readFull` | POST | STAFF | Config completa, incluye `bank_account_*` — la usa `/admin/config-envio/` (pestaña Pago) para precargar el formulario |
 | `config.update` | POST | STAFF | Actualiza cualquier campo de la fila única de CONFIG (tarifas por zona, comisión repartidor, datos bancarios, etc.) |
 | `order.create` | POST | ninguna (cliente puede ser invitado) | Crea fila `pendiente` en `PEDIDOS`, regresa folio. Exige `payload.payment_method` (`efectivo`\|`transferencia`) — sin eso, rechaza el pedido. Si es `transferencia`, genera `payment_reference` (el folio sin símbolos, ej. `TA0066`), guarda `payment_status: 'pendiente'`, y regresa los datos bancarios (`bank_account_*`) en la misma respuesta — único momento en que se exponen fuera de `config.readFull`/`order.trackingRead` |
-| `order.reportPayment` | POST | ninguna (folio + teléfono como llave, igual que `order.trackingRead`) | Cliente sube la captura de su transferencia (`payload.proof_base64Data`, `payload.proof_mime_type`: solo `image/webp`, máx 500KB — toda imagen que sube el sitio sigue esta misma regla) — sin captura no pasa de `pendiente`. Sube la imagen a Drive, guarda `payment_proof_url`, y recién entonces pasa `payment_status` a `reportado`. A partir de ahí ni esta acción ni `order.trackingRead` vuelven a regresar los datos bancarios de ese pedido. El admin no puede Aceptar el pedido hasta ver la captura |
+| `order.reportPayment` | POST | ninguna (folio + teléfono como llave, igual que `order.trackingRead`) | Cliente sube la captura de su transferencia (`payload.proof_base64Data`, `payload.proof_mime_type`: solo `image/webp`, máx 500KB — toda imagen que sube el sitio sigue esta misma regla) — sin captura no pasa de `pendiente`. Sube la imagen a Drive, guarda `payment_proof_url`, y recién entonces pasa `payment_status` a `reportado`. A partir de ahí ni esta acción ni `order.trackingRead` vuelven a regresar los datos bancarios de ese pedido. El admin no puede Aceptar el pedido hasta ver la captura. Invocable tanto desde la pantalla de "pedido creado" como desde `/cuenta/rastreo/` (misma llave folio+teléfono) — el cliente puede volver a subir el comprobante aunque haya cerrado la pestaña original |
 | `order.updateStatus` | POST | STAFF o DRIVERS | Avanza status del pedido. `status: 'rechazado'` (admin rechaza un pendiente, botón "Rechazar") acepta además `payload.reject_reason` (`saturados`/`por_cerrar`/`agotado`/`otro`, elegido por el staff — nunca inventado) que se guarda en `PEDIDOS.reject_reason` y arma el mensaje de la campana del cliente |
 | `driver.myOrders` | POST | DRIVERS (filtra por su propio email como `driver_id`) | Pedidos activos asignados a este repartidor (`listo`/`en_reparto`) |
 | `driver.myDeliveries` | POST | DRIVERS | Entregas completadas por este repartidor (historial + base de ganancias) |
 | `order.delete` | POST | STAFF | Borra un pedido `pendiente`/`abandonado` no concretado |
 | `order.assignDriver` | POST | STAFF | Asigna `driver_id` a un pedido listo para despacho |
 | `driver.list` | POST | STAFF | Lista repartidores activos (`email`, `name`) de la hoja `DRIVERS`, para el selector de asignación en el Kanban |
-| `order.trackingRead` | GET | ninguna (folio + teléfono como clave de acceso) | Estado + última posición GPS para el portal cliente |
+| `order.trackingRead` | GET | ninguna (folio + teléfono como clave de acceso) | Estado + última posición GPS para el portal cliente. Incluye `created_at` (para la cuenta regresiva de pago pendiente) y `reject_reason` (motivo si el pedido fue rechazado o cancelado, incluida la cancelación automática por timeout de pago) |
 | `order.listMine` | POST | Cliente (filtra por su propio email verificado) | Historial de pedidos del portal cliente |
 | `client.getProfile` | POST | Cliente (su propio email) | Trae perfil guardado (dirección, teléfono) para precargar checkout/perfil |
 | `driver.pingLocation` | POST | DRIVERS | Actualiza lat/lng/timestamp del repartidor en ruta |
@@ -130,3 +130,20 @@ misma página, filtrar `D_mnpio == "Morelia"` y agrupar por `d_codigo`.
 
 Trigger diario (`time-driven trigger`) copia el spreadsheet completo a una
 carpeta de Drive, rotando las últimas 30 copias.
+
+## Auto-cancelación por falta de comprobante de pago
+
+Pedido por transferencia (`payment_method='transferencia'`) que sigue
+`payment_status='pendiente'` y `status='pendiente'` pasados
+`PAYMENT_TIMEOUT_MINUTES` (10 min) desde `created_at` se cancela solo:
+`status` pasa a `cancelado`, `reject_reason` queda con un mensaje fijo
+explicando el motivo (visible al cliente vía `order.trackingRead`), y
+cualquier comprobante ya subido a Drive se manda a la papelera (mismo
+mecanismo que al cerrar un pedido normalmente).
+
+Se dispara con un `time-driven trigger` cada 5 min (`checkPaymentTimeouts` en
+`Code.gs`) — nunca cancela antes del minuto 10, puede tardar hasta ~5 min de
+más según cuándo caiga el trigger. **Setup manual una sola vez** tras pegar
+el archivo: correr `setupPaymentTimeoutTrigger` desde el editor de Apps
+Script (dropdown "Ejecutar") — es idempotente, no duplica el trigger si se
+vuelve a correr.

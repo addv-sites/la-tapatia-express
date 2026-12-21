@@ -2,6 +2,44 @@
   const CATEGORY_ORDER = ['tortas', 'tacos', 'tostadas', 'combo-infantil', 'extras', 'postres'];
   const FALLBACK_IMAGE = '../assets/img/catalogo/imagen-no-disponible.jpg';
 
+  // Solo para la cuenta regresiva que ve el cliente — la autoridad real es
+  // Apps Script (checkPaymentTimeouts), que puede tardar unos minutos de más
+  // según cuándo caiga su trigger de cada 5 min.
+  const PAYMENT_TIMEOUT_MS = 10 * 60 * 1000;
+  let paymentCountdownTimer = null;
+
+  function clearPaymentCountdown_() {
+    if (paymentCountdownTimer) { clearInterval(paymentCountdownTimer); paymentCountdownTimer = null; }
+  }
+
+  function renderPaymentBanner_(msRemaining) {
+    const el = document.getElementById('payment-banner');
+    if (!el) return;
+    if (msRemaining <= 0) {
+      el.innerHTML =
+        '<div class="rounded-xl p-3.5 flex items-start gap-2.5 bg-primary text-on-primary mb-2">' +
+        '  <svg class="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-alert"/></svg>' +
+        '  <p class="font-label-sm text-[13px] font-bold">Se acabó el tiempo — si no llegó tu comprobante, el pedido se cancela en los próximos minutos.</p>' +
+        '</div>';
+      return;
+    }
+    const urgent = msRemaining <= 2 * 60 * 1000;
+    const m = Math.floor(msRemaining / 60000);
+    const s = Math.floor((msRemaining % 60000) / 1000);
+    const countdown = m + ':' + String(s).padStart(2, '0');
+    el.innerHTML =
+      '<div class="rounded-xl p-3.5 flex items-start gap-2.5 mb-2 ' + (urgent ? 'bg-primary text-on-primary' : 'bg-secondary-fixed text-on-secondary-fixed') + '">' +
+      '  <svg class="w-5 h-5 shrink-0 mt-0.5' + (urgent ? ' animate-pulse' : '') + '" aria-hidden="true"><use href="../assets/icons/sprite.svg#icon-' + (urgent ? 'alert' : 'clock') + '"/></svg>' +
+      '  <p class="font-label-sm text-[13px] font-bold">' + (urgent ? 'Quedan' : 'Tienes') + ' <span class="font-headline-sm text-headline-sm">' + countdown + '</span> para enviar tu comprobante de pago — si no llega a tiempo, el pedido se cancela automáticamente.</p>' +
+      '</div>';
+  }
+
+  function startPaymentCountdown_(deadline) {
+    clearPaymentCountdown_();
+    renderPaymentBanner_(deadline - Date.now());
+    paymentCountdownTimer = setInterval(() => renderPaymentBanner_(deadline - Date.now()), 1000);
+  }
+
   function toggleVisible(el, visible, displayClass) {
     el.classList.toggle('hidden', !visible);
     el.classList.toggle(displayClass, visible);
@@ -921,6 +959,7 @@
         const transferEl = document.getElementById('success-payment-transfer');
         transferEl.classList.remove('hidden');
         transferEl.classList.add('flex');
+        startPaymentCountdown_(Date.now() + PAYMENT_TIMEOUT_MS);
         document.getElementById('transfer-reference').textContent = result.payment_reference || '';
         document.getElementById('transfer-name').textContent = result.bank_account_name || '';
         document.getElementById('transfer-bank').textContent = result.bank_account_bank || '';
@@ -987,6 +1026,7 @@
             if (!proofFile) return;
             sendBtn.disabled = true;
             sendBtn.textContent = 'Enviando…';
+            window.LTA_TOAST.showLoading('Enviando comprobante…');
             try {
               const { base64Data, mimeType } = await compressImageToWebp500kb_(proofFile, 1600);
               await window.LTA_API.callAction('order.reportPayment', {
@@ -995,9 +1035,12 @@
                 proof_base64Data: base64Data,
                 proof_mime_type: mimeType
               }, null);
+              clearPaymentCountdown_();
+              document.getElementById('payment-banner').innerHTML = '';
               document.getElementById('transfer-fields').style.display = 'none';
               yaPagueZone.innerHTML =
                 '<p class="font-label-sm text-[12.5px] font-bold text-tertiary mt-1">✓ Comprobante enviado — el negocio confirma tu pedido en cuanto lo revise.</p>';
+              window.LTA_TOAST.show('Comprobante enviado.');
             } catch (err) {
               sendBtn.disabled = false;
               sendBtn.textContent = 'Enviar comprobante';

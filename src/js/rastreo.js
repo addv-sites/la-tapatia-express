@@ -1,4 +1,10 @@
 (function () {
+  // Solo para calcular la cuenta regresiva que ve el cliente — la autoridad
+  // real es Apps Script (checkPaymentTimeouts), que puede tardar unos
+  // minutos de más según cuándo caiga su trigger de cada 5 min.
+  const PAYMENT_TIMEOUT_MS = 10 * 60 * 1000;
+  let paymentCountdownTimer = null;
+
   const STEPS = [
     { statuses: ['pendiente', 'confirmado', 'en_cocina', 'listo', 'en_reparto', 'entregado'], label: 'Recibido y confirmado' },
     { statuses: ['en_cocina', 'listo', 'en_reparto', 'entregado'], label: 'En la cocina' },
@@ -9,6 +15,184 @@
 
   function parseItems(order) {
     try { return JSON.parse(order.items || '[]'); } catch (e) { return []; }
+  }
+
+  function clearPaymentCountdown_() {
+    if (paymentCountdownTimer) { clearInterval(paymentCountdownTimer); paymentCountdownTimer = null; }
+  }
+
+  function renderPaymentBanner_(msRemaining) {
+    const el = document.getElementById('payment-banner');
+    if (!el) return;
+    if (msRemaining <= 0) {
+      el.innerHTML =
+        '<div class="rounded-xl p-3.5 flex items-start gap-2.5 bg-primary text-on-primary mb-3">' +
+        '  <svg class="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-alert"/></svg>' +
+        '  <p class="font-label-sm text-[13px] font-bold">Se acabó el tiempo — si no llegó tu comprobante, el pedido se cancela en los próximos minutos.</p>' +
+        '</div>';
+      return;
+    }
+    const urgent = msRemaining <= 2 * 60 * 1000;
+    const m = Math.floor(msRemaining / 60000);
+    const s = Math.floor((msRemaining % 60000) / 1000);
+    const countdown = m + ':' + String(s).padStart(2, '0');
+    el.innerHTML =
+      '<div class="rounded-xl p-3.5 flex items-start gap-2.5 mb-3 ' + (urgent ? 'bg-primary text-on-primary' : 'bg-secondary-fixed text-on-secondary-fixed') + '">' +
+      '  <svg class="w-5 h-5 shrink-0 mt-0.5' + (urgent ? ' animate-pulse' : '') + '" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-' + (urgent ? 'alert' : 'clock') + '"/></svg>' +
+      '  <p class="font-label-sm text-[13px] font-bold">' + (urgent ? 'Quedan' : 'Tienes') + ' <span class="font-headline-sm text-headline-sm">' + countdown + '</span> para enviar tu comprobante de pago — si no llega a tiempo, el pedido se cancela automáticamente.</p>' +
+      '</div>';
+  }
+
+  function startPaymentCountdown_(deadline) {
+    clearPaymentCountdown_();
+    renderPaymentBanner_(deadline - Date.now());
+    paymentCountdownTimer = setInterval(() => renderPaymentBanner_(deadline - Date.now()), 1000);
+  }
+
+  function bindProofUpload_(order) {
+    let proofFile = null;
+    const dropEl = document.getElementById('rastreo-proof-drop');
+    const fileInput = document.getElementById('rastreo-proof-file');
+    const previewEl = document.getElementById('rastreo-proof-preview');
+    const sendBtn = document.getElementById('rastreo-proof-send');
+
+    dropEl.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        window.LTA_TOAST.show('Selecciona una imagen.', 'error');
+        return;
+      }
+      proofFile = file;
+      const url = URL.createObjectURL(file);
+      previewEl.innerHTML = '<img src="' + url + '" class="w-full max-h-48 object-contain rounded-lg" alt="Vista previa del comprobante">';
+      previewEl.classList.remove('hidden');
+      sendBtn.disabled = false;
+    });
+
+    sendBtn.addEventListener('click', async () => {
+      if (!proofFile) return;
+      sendBtn.disabled = true;
+      sendBtn.textContent = 'Enviando…';
+      window.LTA_TOAST.showLoading('Enviando comprobante…');
+      try {
+        const { base64Data, mimeType } = await compressImageToWebp500kb_(proofFile, 1600);
+        await window.LTA_API.callAction('order.reportPayment', {
+          order_id: order.order_id,
+          customer_phone: lastTel,
+          proof_base64Data: base64Data,
+          proof_mime_type: mimeType
+        }, null);
+        window.LTA_TOAST.show('Comprobante enviado.');
+        clearPaymentCountdown_();
+        order.payment_status = 'reportado';
+        renderPaymentZone(order);
+      } catch (err) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Enviar comprobante';
+        window.LTA_TOAST.show('Error: ' + ((err && err.message) || 'no se pudo enviar'), 'error');
+      }
+    });
+  }
+
+  // Mismo compresor WebP ≤500KB que usa menu-page.js para la captura de pago
+  // (toda imagen que sube el sitio sigue esta regla) — duplicado a propósito,
+  // cada página del sitio mantiene su propia copia (mismo patrón que ya usa
+  // admin-catalogo.js con su límite de 200KB para fotos de catálogo).
+  const PROOF_MAX_UPLOAD_BYTES_ = 500 * 1024;
+  function compressImageToWebp500kb_(file, maxDim) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Archivo de imagen inválido'));
+        img.onload = () => {
+          let width = img.width, height = img.height;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+
+          let quality = 0.85;
+          let dataUrl = canvas.toDataURL('image/webp', quality);
+          while (dataUrl.length * 0.75 > PROOF_MAX_UPLOAD_BYTES_ && quality > 0.1) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL('image/webp', quality);
+          }
+          resolve({ base64Data: dataUrl.split(',')[1], mimeType: 'image/webp' });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /**
+   * Antes esta pantalla era solo lectura — si el cliente cerraba la de
+   * "pedido creado" sin subir el comprobante, no tenía forma de volver a
+   * hacerlo. Ahora /cuenta/rastreo/ (folio+teléfono, sin login) permite subir
+   * el comprobante igual que la pantalla inicial, y avisa con cuenta
+   * regresiva mientras el pago sigue pendiente.
+   */
+  function renderPaymentZone(order) {
+    clearPaymentCountdown_();
+    const zone = document.getElementById('payment-zone');
+
+    if ((order.status === 'cancelado' || order.status === 'rechazado') && order.reject_reason) {
+      zone.classList.remove('hidden');
+      zone.classList.add('flex');
+      zone.innerHTML =
+        '<div class="rounded-2xl p-4 shadow-sm bg-error-container">' +
+        '  <p class="font-label-md text-label-md font-bold text-on-error-container mb-1">Tu pedido se canceló</p>' +
+        '  <p class="font-body-sm text-body-sm text-on-error-container">' + window.LTA_ESCAPE.html(order.reject_reason) + '</p>' +
+        '  <a href="../../menu/" class="inline-block mt-3 px-4 py-2 rounded-lg bg-primary text-on-primary font-label-md text-label-md font-bold">Hacer un nuevo pedido</a>' +
+        '</div>';
+      return;
+    }
+
+    if (order.payment_method !== 'transferencia' || order.payment_status === '' || order.status !== 'pendiente') {
+      zone.classList.add('hidden');
+      zone.classList.remove('flex');
+      zone.innerHTML = '';
+      return;
+    }
+
+    zone.classList.remove('hidden');
+    zone.classList.add('flex');
+
+    if (order.payment_status === 'reportado') {
+      zone.innerHTML =
+        '<div class="rounded-xl p-3.5 flex items-start gap-2.5 bg-tertiary-fixed text-on-tertiary-fixed">' +
+        '  <svg class="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-check"/></svg>' +
+        '  <p class="font-label-sm text-[13px] font-bold">Comprobante enviado — el negocio confirma tu pedido en cuanto lo revise.</p>' +
+        '</div>';
+      return;
+    }
+
+    const deadline = new Date(order.created_at).getTime() + PAYMENT_TIMEOUT_MS;
+    zone.innerHTML =
+      '<div id="payment-banner"></div>' +
+      '<div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm flex flex-col gap-3">' +
+      '  <div class="bg-surface-container-low rounded-lg p-3 font-body-sm text-[12.5px] flex flex-col gap-1">' +
+      '    <div class="flex justify-between"><span class="text-on-surface-variant">Referencia</span><b>' + window.LTA_ESCAPE.html(order.payment_reference || '') + '</b></div>' +
+      '    <div class="flex justify-between"><span class="text-on-surface-variant">Titular</span><b>' + window.LTA_ESCAPE.html(order.bank_account_name || '') + '</b></div>' +
+      '    <div class="flex justify-between"><span class="text-on-surface-variant">Banco</span><b>' + window.LTA_ESCAPE.html(order.bank_account_bank || '') + '</b></div>' +
+      '    <div class="flex justify-between"><span class="text-on-surface-variant">CLABE/tarjeta</span><b>' + window.LTA_ESCAPE.html(order.bank_account_number || '') + '</b></div>' +
+      '  </div>' +
+      '  <div id="rastreo-proof-drop" class="border-2 border-dashed border-outline-variant rounded-lg p-3 text-center font-label-sm text-[11.5px] text-on-surface-variant cursor-pointer">📷 Toca para elegir la captura de tu transferencia</div>' +
+      '  <input type="file" accept="image/*" id="rastreo-proof-file" class="hidden">' +
+      '  <div id="rastreo-proof-preview" class="hidden"></div>' +
+      '  <button type="button" id="rastreo-proof-send" disabled class="min-h-[44px] rounded-lg bg-primary text-on-primary font-label-md text-label-md font-bold disabled:opacity-40">Enviar comprobante</button>' +
+      '</div>';
+
+    bindProofUpload_(order);
+    startPaymentCountdown_(deadline);
   }
 
   const REFRESH_MS = 20000;
@@ -85,6 +269,7 @@
 
   function renderOrder(order) {
     lastKnownStatus = order.status;
+    renderPaymentZone(order);
     if (!refreshTimer && !['entregado', 'cancelado', 'abandonado'].includes(order.status)) {
       refreshTimer = setInterval(silentRefresh, REFRESH_MS);
     }
@@ -221,5 +406,8 @@
     }
   });
 
-  window.addEventListener('beforeunload', () => { if (refreshTimer) clearInterval(refreshTimer); });
+  window.addEventListener('beforeunload', () => {
+    if (refreshTimer) clearInterval(refreshTimer);
+    clearPaymentCountdown_();
+  });
 })();

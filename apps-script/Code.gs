@@ -27,6 +27,13 @@
      *      'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1000' —
      *      NUNCA 'uc?export=view&id=...', que ya no sirve como imagen
      *      embebida en <img src> (Google la redirige a una página HTML).
+     *
+     * Setup del auto-cancelado por falta de comprobante (una sola vez, tras
+     * el primer despliegue o si se re-pega este archivo): correr
+     * setupPaymentTimeoutTrigger desde el editor. Instala el trigger de
+     * tiempo que cancela pedidos por transferencia sin comprobante pasados
+     * PAYMENT_TIMEOUT_MINUTES — es idempotente, no genera triggers duplicados
+     * si se vuelve a correr.
      */
 
     // Respaldo solo para el caso raro de correr este script como standalone
@@ -39,6 +46,7 @@
     const MIN_SUBMIT_MS = 1500; // rechaza submits a <1.5s de cargada la página
     const MAX_UPLOAD_IMAGE_BYTES = 500 * 1024; // 500KB — toda imagen que sube el sitio (incidencias, comprobante de pago) ya llega en WebP comprimida por el navegador; esto es el límite duro del servidor
     const MAX_CATALOG_IMAGE_BYTES = 200 * 1024; // 200KB — fotos de platillos del catálogo, límite propio más estricto (ver resizeImageToBase64_ en admin-catalogo.js)
+    const PAYMENT_TIMEOUT_MINUTES = 10; // pedidos por transferencia sin comprobante se auto-cancelan pasado este tiempo — ver checkPaymentTimeouts
 
     function ss_() {
       const active = SpreadsheetApp.getActiveSpreadsheet();
@@ -1035,11 +1043,13 @@
       const order = {
         order_id: get('order_id'),
         status: get('status'),
+        created_at: get('created_at'),
         total: get('total'),
         subtotal: get('subtotal'),
         delivery_fee: get('delivery_fee'),
         order_type: get('order_type'),
         items: get('items'),
+        reject_reason: get('reject_reason') || '',
         payment_method: get('payment_method') || '',
         payment_status: get('payment_status') || '',
         payment_proof_url: get('payment_proof_url') || ''
@@ -1102,6 +1112,76 @@
     function sh_setPaymentStatus_(found, status) {
       const sh = sheet_('PEDIDOS');
       sh.getRange(found.rowIndex, requireCol_(found.headers, 'payment_status')).setValue(status);
+    }
+
+    /**
+     * Cancela pedidos por transferencia que llevan más de
+     * PAYMENT_TIMEOUT_MINUTES sin comprobante de pago. Pensada para correr
+     * sola cada 5 min vía trigger de tiempo (ver setupPaymentTimeoutTrigger) —
+     * nunca cancela antes del minuto 10, puede tardar unos minutos de más
+     * según cuándo caiga el trigger.
+     */
+    function action_checkPaymentTimeouts_() {
+      const values = sheet_('PEDIDOS').getDataRange().getValues();
+      const headers = values[0];
+      const statusCol = headers.indexOf('status');
+      const paymentMethodCol = headers.indexOf('payment_method');
+      const paymentStatusCol = headers.indexOf('payment_status');
+      const createdAtCol = headers.indexOf('created_at');
+      const orderIdCol = headers.indexOf('order_id');
+      const cutoffMs = PAYMENT_TIMEOUT_MINUTES * 60 * 1000;
+      const now = Date.now();
+
+      const timedOutIds = [];
+      for (let i = 1; i < values.length; i++) {
+        const row = values[i];
+        if (row[paymentMethodCol] !== 'transferencia') continue;
+        if (row[paymentStatusCol] !== 'pendiente') continue;
+        if (row[statusCol] !== 'pendiente') continue;
+        const createdAt = new Date(row[createdAtCol]).getTime();
+        if (isNaN(createdAt)) continue;
+        if (now - createdAt >= cutoffMs) timedOutIds.push(row[orderIdCol]);
+      }
+
+      timedOutIds.forEach((orderId) => {
+        withLock_(() => {
+          const found = findOrderRow_(orderId);
+          if (!found) return;
+          // Re-checa por si el comprobante llegó justo mientras se armaba esta lista.
+          if (found.row[found.headers.indexOf('payment_status')] !== 'pendiente') return;
+          if (found.row[found.headers.indexOf('status')] !== 'pendiente') return;
+          const sh = sheet_('PEDIDOS');
+          sh.getRange(found.rowIndex, requireCol_(found.headers, 'status')).setValue('cancelado');
+          sh.getRange(found.rowIndex, requireCol_(found.headers, 'reject_reason')).setValue(
+            'Cancelado automáticamente: no llegó el comprobante de pago dentro de los ' + PAYMENT_TIMEOUT_MINUTES + ' minutos.'
+          );
+          trashPaymentProofFolder_(orderId);
+          logAudit_('system:paymentTimeout', 'order.updateStatus', 'PEDIDOS', orderId, { status: 'pendiente' }, { status: 'cancelado' });
+        });
+      });
+
+      return { ok: true, cancelled: timedOutIds.length };
+    }
+
+    /** Wrapper sin "_" — necesario para el trigger de tiempo y para poder correrla a mano desde el editor. */
+    function checkPaymentTimeouts() {
+      action_checkPaymentTimeouts_();
+    }
+
+    /**
+     * Correr UNA SOLA VEZ desde el editor (dropdown "Ejecutar") después de
+     * pegar este archivo — instala el trigger de tiempo que cancela pedidos
+     * con transferencia pendiente hace más de PAYMENT_TIMEOUT_MINUTES.
+     * Idempotente: borra cualquier trigger previo de checkPaymentTimeouts
+     * antes de crear uno nuevo, para que no queden duplicados si se vuelve a
+     * correr por accidente (ej. tras repegar el archivo en un redeploy).
+     */
+    function setupPaymentTimeoutTrigger() {
+      ScriptApp.getProjectTriggers().forEach((t) => {
+        if (t.getHandlerFunction() === 'checkPaymentTimeouts') ScriptApp.deleteTrigger(t);
+      });
+      ScriptApp.newTrigger('checkPaymentTimeouts').timeBased().everyMinutes(5).create();
+      Logger.log('Trigger instalado: checkPaymentTimeouts cada 5 min.');
     }
 
     function action_catalogUpdatePrice_(payload, user) {
