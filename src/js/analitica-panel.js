@@ -75,6 +75,31 @@
     ).join('');
   }
 
+  /**
+   * Agrupa pedidos cercanos en una sola celda de rejilla (~churches 350-400m
+   * cerca de Morelia) para no dibujar un pin por pedido ni depender de un
+   * plugin de mapa de calor — con 1-2 pedidos geocodificados un heatmap real
+   * normaliza tan bajo que el color casi no se ve, por eso se cambió a
+   * burbujas con el número exacto adentro (visibles desde el primer pedido).
+   */
+  function clusterPoints_(points, cellDeg) {
+    const cells = {};
+    points.forEach((p) => {
+      const key = Math.round(p.lat / cellDeg) + '_' + Math.round(p.lng / cellDeg);
+      if (!cells[key]) cells[key] = { latSum: 0, lngSum: 0, count: 0, revenue: 0 };
+      cells[key].latSum += p.lat;
+      cells[key].lngSum += p.lng;
+      cells[key].count += 1;
+      cells[key].revenue += p.total || 0;
+    });
+    return Object.values(cells).map((c) => ({
+      lat: c.latSum / c.count,
+      lng: c.lngSum / c.count,
+      count: c.count,
+      revenue: c.revenue
+    }));
+  }
+
   function renderMap(points) {
     if (!window.L) return;
     if (!map) {
@@ -83,18 +108,24 @@
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 18
       }).addTo(map);
-      // L.heatLayer (plugin leaflet.heat, MIT, gratis) — densidad por zona en
-      // vez de un pin por pedido: responde "qué zona pide más" de un vistazo,
-      // sin tener que contar puntos a ojo ni que el mapa se vea vacío con 1-2
-      // pedidos nada más.
-      markersLayer = L.heatLayer([], { radius: 28, blur: 22, maxZoom: 16, gradient: { 0.3: '#d97706', 0.7: '#b91c1c', 1: '#7f1d1d' } }).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
     }
     const emptyEl = document.getElementById('heatmap-empty');
     toggleVisible_(emptyEl, points.length === 0);
-    // Intensidad pareja por punto: la pregunta es "qué zona pide MÁS seguido"
-    // (densidad de pedidos), no "qué zona deja más dinero" — el plugin ya
-    // acumula calor solo con que varios pedidos caigan cerca uno de otro.
-    markersLayer.setLatLngs(points.map((p) => [p.lat, p.lng, 0.6]));
+
+    markersLayer.clearLayers();
+    clusterPoints_(points, 0.0035).forEach((c) => {
+      const size = Math.min(26 + Math.min(c.count, 10) * 6, 70);
+      const fontSize = size > 40 ? 13 : 11;
+      const icon = L.divIcon({
+        className: '',
+        iconSize: [size, size],
+        html: '<div class="w-full h-full rounded-full bg-primary text-on-primary flex items-center justify-center font-bold shadow-lg" style="font-size:' + fontSize + 'px">' + c.count + '</div>'
+      });
+      L.marker([c.lat, c.lng], { icon: icon })
+        .bindTooltip(c.count + (c.count === 1 ? ' pedido' : ' pedidos') + ' · ' + fmt(c.revenue), { direction: 'top', offset: [0, -size / 2] })
+        .addTo(markersLayer);
+    });
   }
 
   function toggleVisible_(el, visible) {
