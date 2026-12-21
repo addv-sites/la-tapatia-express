@@ -9,6 +9,7 @@ module.exports = {
     './admin/*.html',
     './admin/catalogo/**/*.html',
     './admin/pedidos/**/*.html',
+    './admin/incidencias/**/*.html',
     './admin/config-envio/**/*.html',
     './admin/clientes/**/*.html',
     './admin/pagos-repartidor/**/*.html',

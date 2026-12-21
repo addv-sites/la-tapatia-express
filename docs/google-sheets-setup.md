@@ -90,10 +90,10 @@ Auditoría automática — se llena sola en cada escritura del admin.
 
 ### `INCIDENCIAS`
 ```
-timestamp	order_id	driver_email	reason	resolved	reporter_type	reporter_email	photos
+timestamp	order_id	driver_email	reason	resolved	reporter_type	reporter_email	photos	resolution	resolved_by	resolved_at
 ```
 `reporter_type` es `driver` o `cliente`. `photos` es un JSON array de URLs (vacío si no se adjuntó ninguna) — las fotos de reportes de cliente siempre llegan en WebP, comprimidas en el navegador antes de subir.
-Se llena sola cuando un repartidor reporta una incidencia.
+Se llena sola cuando un repartidor o un cliente reporta una incidencia. `resolution`/`resolved_by`/`resolved_at` se llenan desde `/admin/incidencias/` cuando el staff la marca como resuelta.
 
 ## Paso 3 — Desplegar Apps Script
 

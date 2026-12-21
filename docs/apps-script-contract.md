@@ -65,6 +65,8 @@ lecturas públicas del catálogo que pueden ir por `GET ?action=...` sin token.
 | `client.optInMarketing` | POST | Cliente | Guarda consentimiento explícito (LFPDPPP) |
 | `incident.report` | POST | DRIVERS | Escribe en hoja `INCIDENCIAS` |
 | `client.incidentReport` | POST | Cliente (su propio email, valida que el pedido sea suyo) | Reporte de un problema sobre un pedido puntual, con hasta 4 fotos (`payload.photos`, WebP ≤500KB cada una — el navegador del cliente comprime antes de mandar; el servidor repite el límite) |
+| `incident.list` | POST | STAFF | Lista `INCIDENCIAS` completa, cruzada con `customer_name`/`customer_phone` de `PEDIDOS` por `order_id` — no resueltas primero, luego más reciente primero. Para `admin/incidencias/` |
+| `incident.resolve` | POST | STAFF | Marca una fila de `INCIDENCIAS` como resuelta (identificada por `order_id` + `timestamp`), guarda `resolution` (nota real del staff), `resolved_by`, `resolved_at` |
 | `analytics.read` | POST | ADDV (`@addv.mx`) | Agregados geoespaciales/CRM ya calculados server-side (KPIs, por zona, top clientes, demanda por hora, puntos de mapa) — nunca manda el histórico crudo completo al cliente. `payload.range`: `today` / `week` / `30d` (default) / `all` (sin filtro de fecha, para ver el histórico completo desde el primer pedido) |
 | `campaign.sendEmail` | POST | STAFF o ADDV | Envío vía `MailApp`/`GmailApp` (cuota gratuita de la cuenta) |
 | `geo.search` | GET/POST | ninguna | Forward geocoding con hasta 5 resultados (`label`, `lat`, `lng`, `cp`, `colonia`, `precise`), usado en vivo por la barra de búsqueda del mapa de checkout — distinto de `order.create`, que solo geocodifica 1 resultado al confirmar |
@@ -99,7 +101,7 @@ Enum `status`: `pendiente → confirmado → en_cocina → listo → en_reparto 
 `timestamp, actor_email, action, entity, entity_id, before, after`
 
 ### `INCIDENCIAS`
-`timestamp, order_id, driver_email (vacío si lo reportó el cliente), reason, resolved, reporter_type (driver|cliente), reporter_email, photos (JSON array de URLs, vacío si no aplica)`
+`timestamp, order_id, driver_email (vacío si lo reportó el cliente), reason, resolved, reporter_type (driver|cliente), reporter_email, photos (JSON array de URLs, vacío si no aplica), resolution (nota real del staff al resolver, vacío mientras resolved=false), resolved_by (email STAFF), resolved_at`
 
 ## Geocodificación
 

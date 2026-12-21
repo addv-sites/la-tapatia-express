@@ -1591,7 +1591,7 @@
       return { orders: rows.slice(0, 20) };
     }
 
-    const INCIDENCIAS_HEADERS = ['timestamp', 'order_id', 'driver_email', 'reason', 'resolved', 'reporter_type', 'reporter_email', 'photos'];
+    const INCIDENCIAS_HEADERS = ['timestamp', 'order_id', 'driver_email', 'reason', 'resolved', 'reporter_type', 'reporter_email', 'photos', 'resolution', 'resolved_by', 'resolved_at'];
     const MAX_INCIDENT_PHOTOS = 4;
 
     function action_incidentReport_(payload, user) {
@@ -1648,6 +1648,76 @@
       }, INCIDENCIAS_HEADERS);
       logAudit_(user.email, 'client.incidentReport', 'INCIDENCIAS', payload.order_id, null, { reason: reason, photos: urls.length });
       return { ok: true, photos: urls };
+    }
+
+    /**
+     * Lista de incidencias (cliente o repartidor) para el panel admin, con el
+     * nombre/teléfono del cliente cruzado desde PEDIDOS (snapshot al crear el
+     * pedido) — nunca se le pide ese dato de nuevo a INCIDENCIAS. No resueltas
+     * primero, luego más recientes primero.
+     */
+    function action_incidentList_() {
+      const incidents = readSheetAsObjects_('INCIDENCIAS');
+      const orders = readSheetAsObjects_('PEDIDOS');
+      const orderByFolio = {};
+      orders.forEach((o) => { orderByFolio[o.order_id] = o; });
+
+      const enriched = incidents.map((inc) => {
+        const order = orderByFolio[inc.order_id] || null;
+        let photos = [];
+        try { photos = inc.photos ? JSON.parse(inc.photos) : []; } catch (err) { photos = []; }
+        return {
+          order_id: inc.order_id,
+          timestamp: inc.timestamp,
+          reporter_type: inc.reporter_type,
+          reporter_email: inc.reporter_email,
+          reason: inc.reason,
+          photos: photos,
+          resolved: !!inc.resolved,
+          resolution: inc.resolution || '',
+          resolved_by: inc.resolved_by || '',
+          resolved_at: inc.resolved_at || '',
+          customer_name: order ? order.customer_name : '',
+          customer_phone: order ? order.customer_phone : ''
+        };
+      });
+
+      enriched.sort((a, b) => {
+        if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
+        return String(b.timestamp).localeCompare(String(a.timestamp));
+      });
+
+      return { incidents: enriched };
+    }
+
+    /**
+     * Marca una incidencia como resuelta con la nota real del staff — nunca un
+     * motivo inventado. Identifica la fila por (order_id + timestamp): es la
+     * llave natural del reporte, ya que INCIDENCIAS no tiene un id propio.
+     */
+    function action_incidentResolve_(payload, user) {
+      return withLock_(() => {
+        const resolution = String(payload.resolution || '').trim();
+        if (!resolution) throw new Error('Falta la nota de resolución');
+
+        const sh = sheet_('INCIDENCIAS');
+        const values = sh.getDataRange().getValues();
+        const headers = values[0];
+        const orderCol = headers.indexOf('order_id');
+        const tsCol = headers.indexOf('timestamp');
+        let rowIndex = -1;
+        for (let i = 1; i < values.length; i++) {
+          if (values[i][orderCol] === payload.order_id && values[i][tsCol] === payload.timestamp) { rowIndex = i + 1; break; }
+        }
+        if (rowIndex < 0) throw new Error('Incidencia no encontrada');
+
+        sh.getRange(rowIndex, requireCol_(headers, 'resolved')).setValue(true);
+        sh.getRange(rowIndex, requireCol_(headers, 'resolution')).setValue(sanitizeSheetText_(resolution));
+        sh.getRange(rowIndex, requireCol_(headers, 'resolved_by')).setValue(user.email);
+        sh.getRange(rowIndex, requireCol_(headers, 'resolved_at')).setValue(Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss'));
+        logAudit_(user.email, 'incident.resolve', 'INCIDENCIAS', payload.order_id, null, { resolution: resolution });
+        return { ok: true };
+      });
     }
 
     function action_analyticsRead_(payload) {
@@ -1794,6 +1864,8 @@
         case 'driver.pingLocation': return action_driverPingLocation_(payload, resolveDriverActor_(payload, idToken));
         case 'incident.report': return action_incidentReport_(payload, resolveDriverActor_(payload, idToken));
         case 'client.incidentReport': return action_clientIncidentReport_(payload, requireRole_(idToken, 'ANY'));
+        case 'incident.list': return action_incidentList_(requireRole_(idToken, 'STAFF'));
+        case 'incident.resolve': return action_incidentResolve_(payload, requireRole_(idToken, 'STAFF'));
 
         case 'client.upsertProfile': return action_clientUpsertProfile_(payload, requireRole_(idToken, 'ANY'));
         case 'client.optInMarketing': return action_clientOptInMarketing_(payload, requireRole_(idToken, 'ANY'));

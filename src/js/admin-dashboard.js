@@ -48,6 +48,17 @@
         } catch (err) {
           // Si falla, la tarjeta de Pedidos se queda sin contador — nunca un número inventado.
         }
+
+        try {
+          const incidentData = await window.LTA_API.callAction('incident.list', {}, token);
+          const unresolved = (incidentData.incidents || []).filter((i) => !i.resolved);
+          if (unresolved.length > 0) {
+            document.getElementById('incidencias-count').textContent = unresolved.length;
+            document.getElementById('incidencias-count-wrap').classList.remove('hidden');
+          }
+        } catch (err) {
+          // Si falla, la tarjeta de Incidencias se queda sin contador — nunca un número inventado.
+        }
       }
     });
   });
