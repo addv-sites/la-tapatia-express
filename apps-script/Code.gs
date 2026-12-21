@@ -1590,20 +1590,43 @@
       });
       Object.values(zoneStats).forEach((z) => { z.avgTicket = z.orders ? Math.round(z.revenue / z.orders) : 0; });
 
+      // Clientes registrados se agrupan por email; invitados (sin cuenta Google)
+      // por teléfono — el nombre y teléfono ya se capturan en todo pedido desde
+      // order.create, no es un dato nuevo que haya que empezar a guardar.
       const byClient = {};
       inRange.forEach((o) => {
-        if (!o.customer_email) return;
-        if (!byClient[o.customer_email]) byClient[o.customer_email] = { email: o.customer_email, orders: 0, spend: 0 };
-        byClient[o.customer_email].orders += 1;
-        byClient[o.customer_email].spend += Number(o.total || 0);
+        const isGuest = !o.customer_email;
+        const key = isGuest ? 'guest:' + String(o.customer_phone || '').trim() : o.customer_email;
+        if (isGuest && !String(o.customer_phone || '').trim()) return;
+        if (!byClient[key]) byClient[key] = { key: key, email: isGuest ? '' : o.customer_email, name: o.customer_name || '', is_guest: isGuest, orders: 0, spend: 0 };
+        byClient[key].orders += 1;
+        byClient[key].spend += Number(o.total || 0);
       });
       const topClients = Object.values(byClient)
         .sort((a, b) => b.spend - a.spend)
         .slice(0, 5)
         .map((c) => {
+          if (c.is_guest) return { name: c.name || 'Invitado', orders: c.orders, spend: c.spend, is_guest: true };
           const profile = clients.find((cl) => String(cl.email).toLowerCase() === c.email);
-          return { email: c.email, name: (profile && profile.name) || c.email, orders: c.orders, spend: c.spend };
+          return { email: c.email, name: (profile && profile.name) || c.name || c.email, orders: c.orders, spend: c.spend, is_guest: false };
         });
+
+      // Top 5 productos más vendidos — suma cantidades por product_id a partir
+      // del snapshot de items guardado en cada pedido (nunca se vuelve a leer
+      // CATALOGO, así un producto borrado sigue contando en el histórico).
+      const byProduct = {};
+      inRange.forEach((o) => {
+        let items;
+        try { items = JSON.parse(o.items || '[]'); } catch (e) { items = []; }
+        items.forEach((it) => {
+          if (!byProduct[it.product_id]) byProduct[it.product_id] = { product_id: it.product_id, name: it.name, quantity: 0, revenue: 0 };
+          byProduct[it.product_id].quantity += Number(it.quantity || 0);
+          byProduct[it.product_id].revenue += Number(it.price || 0) * Number(it.quantity || 0);
+        });
+      });
+      const topProducts = Object.values(byProduct)
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, 5);
 
       const hourly = new Array(24).fill(0);
       inRange.forEach((o) => {
@@ -1630,6 +1653,7 @@
         },
         zones: Object.values(zoneStats),
         top_clients: topClients,
+        top_products: topProducts,
         hourly_demand: hourly,
         points: points
       };

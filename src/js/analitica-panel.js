@@ -30,17 +30,36 @@
   function renderTopClients(clients) {
     const el = document.getElementById('top-clients');
     if (!clients.length) {
-      el.innerHTML = '<p class="font-body-sm text-body-sm text-on-surface-variant">Sin pedidos ligados a cuentas registradas en este periodo.</p>';
+      el.innerHTML = '<p class="font-body-sm text-body-sm text-on-surface-variant">Sin pedidos en este periodo.</p>';
       return;
     }
     el.innerHTML = clients.map((c, i) =>
-      '<div class="flex items-center justify-between p-3 bg-surface-container-low rounded-lg">' +
-      '  <div class="flex items-center gap-2">' +
-      '    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-[12px] font-bold flex items-center justify-center">' + (i + 1) + '</span>' +
-      '    <span class="font-label-md text-label-md">' + window.LTA_ESCAPE.html(c.name) + '</span>' +
+      '<div class="flex items-center justify-between gap-2 p-3 bg-surface-container-low rounded-lg">' +
+      '  <div class="flex items-center gap-2 min-w-0">' +
+      '    <span class="w-6 h-6 shrink-0 rounded-full bg-primary text-on-primary text-[12px] font-bold flex items-center justify-center">' + (i + 1) + '</span>' +
+      '    <span class="font-label-md text-label-md truncate">' + window.LTA_ESCAPE.html(c.name) + '</span>' +
+      (c.is_guest ? '    <span class="shrink-0 font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant">Invitado</span>' : '') +
       '  </div>' +
-      '  <span class="font-body-sm text-body-sm text-on-surface-variant">' + c.orders + ' ped.</span>' +
-      '  <span class="font-price-md text-price-md text-primary">' + fmt(c.spend) + '</span>' +
+      '  <span class="shrink-0 font-body-sm text-body-sm text-on-surface-variant">' + c.orders + ' ped.</span>' +
+      '  <span class="shrink-0 font-price-md text-price-md text-primary">' + fmt(c.spend) + '</span>' +
+      '</div>'
+    ).join('');
+  }
+
+  function renderTopProducts(products) {
+    const el = document.getElementById('top-products');
+    if (!products.length) {
+      el.innerHTML = '<p class="font-body-sm text-body-sm text-on-surface-variant">Sin ventas en este periodo.</p>';
+      return;
+    }
+    el.innerHTML = products.map((p, i) =>
+      '<div class="flex items-center justify-between gap-2 p-3 bg-surface-container-low rounded-lg">' +
+      '  <div class="flex items-center gap-2 min-w-0">' +
+      '    <span class="w-6 h-6 shrink-0 rounded-full bg-primary text-on-primary text-[12px] font-bold flex items-center justify-center">' + (i + 1) + '</span>' +
+      '    <span class="font-label-md text-label-md truncate">' + window.LTA_ESCAPE.html(p.name) + '</span>' +
+      '  </div>' +
+      '  <span class="shrink-0 font-body-sm text-body-sm text-on-surface-variant">' + p.quantity + ' vendidos</span>' +
+      '  <span class="shrink-0 font-price-md text-price-md text-primary">' + fmt(p.revenue) + '</span>' +
       '</div>'
     ).join('');
   }
@@ -88,8 +107,11 @@
     const lines = ['zone,orders,revenue,avg_ticket'];
     lastData.zones.forEach((z) => lines.push([z.zone, z.orders, z.revenue, z.avgTicket].join(',')));
     lines.push('');
-    lines.push('client_name,orders,spend');
-    lastData.top_clients.forEach((c) => lines.push([JSON.stringify(c.name), c.orders, c.spend].join(',')));
+    lines.push('client_name,is_guest,orders,spend');
+    lastData.top_clients.forEach((c) => lines.push([JSON.stringify(c.name), c.is_guest ? 'si' : 'no', c.orders, c.spend].join(',')));
+    lines.push('');
+    lines.push('product_name,quantity,revenue');
+    lastData.top_products.forEach((p) => lines.push([JSON.stringify(p.name), p.quantity, p.revenue].join(',')));
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -103,6 +125,7 @@
     });
     document.getElementById('zones-table').innerHTML = '<div class="skeleton rounded-lg h-10 mb-2"></div>'.repeat(3);
     document.getElementById('top-clients').innerHTML = '<div class="skeleton rounded-lg h-10 mb-2"></div>'.repeat(3);
+    document.getElementById('top-products').innerHTML = '<div class="skeleton rounded-lg h-10 mb-2"></div>'.repeat(3);
     document.getElementById('hourly-chart').innerHTML = '<div class="skeleton rounded-lg w-full h-full"></div>';
   }
 
@@ -113,6 +136,7 @@
     renderKpis(data.kpis);
     renderZones(data.zones);
     renderTopClients(data.top_clients);
+    renderTopProducts(data.top_products);
     renderHourly(data.hourly_demand);
     renderMap(data.points);
   }
