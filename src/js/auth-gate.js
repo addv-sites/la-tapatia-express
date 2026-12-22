@@ -38,6 +38,21 @@
     return location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   }
 
+  // --- "No cierres mi sesión salvo que no use esto en N días" (portal de
+  // cliente: cuenta/perfil, cuenta/historial) --- el idToken de Google sigue
+  // durando ~1h como siempre, pero mientras el cliente siga volviendo dentro
+  // de la ventana de días configurada (opts.keepAliveDays), un token vencido
+  // se renueva en silencio en vez de mandarlo a la pantalla de login.
+  const ACTIVITY_KEY_ = 'lta_last_activity_ts';
+
+  function touchActivity_() {
+    localStorage.setItem(ACTIVITY_KEY_, String(Date.now()));
+  }
+
+  function getLastActivity_() {
+    return Number(localStorage.getItem(ACTIVITY_KEY_)) || 0;
+  }
+
   // --- Aviso antes de que expire el idToken de Google (~1h, lo fija Google,
   // no nosotros) --- el admin configura cuántos minutos antes avisar en
   // Configuraciones → Sesión (CONFIG.admin_session_warning_minutes). Al
@@ -135,6 +150,7 @@
    */
   function handleSignedIn_(idToken, profile, opts, isRefresh) {
     clearSessionWarning_();
+    if (opts.keepAliveDays) touchActivity_();
     if (isRefresh) {
       if (opts.onTokenRefreshed) opts.onTokenRefreshed(idToken, profile);
     } else {
@@ -145,6 +161,37 @@
       .then((data) => Number((data.config || {}).admin_session_warning_minutes) || DEFAULT_WARN_MINUTES_)
       .catch(() => DEFAULT_WARN_MINUTES_)
       .then((minutes) => scheduleSessionWarning_(profile, minutes));
+  }
+
+  function showLoginScreen_(container, opts) {
+    const wrap = document.createElement('div');
+    wrap.className = 'max-w-sm mx-auto text-center flex flex-col items-center gap-4 p-6';
+    wrap.innerHTML =
+      '<h1 class="font-headline-md text-headline-md text-on-surface">' + (opts.title || 'Acceso restringido') + '</h1>' +
+      '<p class="font-body-sm text-body-sm text-on-surface-variant">' + (opts.subtitle || 'Inicia sesión con tu cuenta de Google autorizada.') + '</p>' +
+      '<div id="google-signin-btn"></div>' +
+      '<p id="auth-error" class="font-body-sm text-body-sm text-error hidden"></p>';
+    container.innerHTML = '';
+    container.appendChild(wrap);
+    window.LTA_AUTH.renderButton(document.getElementById('google-signin-btn'));
+  }
+
+  /**
+   * Token vencido pero el cliente usó el portal hace menos de
+   * opts.keepAliveDays — intenta renovar el acceso con Google sin pedirle
+   * nada visible. Si Google no puede renovar en silencio (ej. cerró su
+   * sesión de Google en el navegador), cae a la pantalla de login normal.
+   * Si sí renueva, onAuthChange (ya registrado en renderGate) dispara
+   * handleSignedIn_ con el token fresco y listo.
+   */
+  function attemptSilentKeepAlive_(container, opts) {
+    container.innerHTML = '<div class="max-w-sm mx-auto text-center p-6 font-body-sm text-body-sm text-on-surface-variant">Reconectando…</div>';
+    if (!window.google || !window.google.accounts) { showLoginScreen_(container, opts); return; }
+    window.google.accounts.id.prompt((notification) => {
+      if (notification.isNotDisplayed() || notification.isSkippedMoment() || notification.isDismissedMoment()) {
+        showLoginScreen_(container, opts);
+      }
+    });
   }
 
   function renderGate(container, opts) {
@@ -192,23 +239,27 @@
         signedInOnce_ = true;
         return;
       }
+      // Token vencido: si la página pidió keepAliveDays y el cliente lo usó
+      // dentro de esa ventana, intenta renovar en silencio antes de pedirle
+      // login de nuevo — si no, se comporta exactamente igual que siempre.
+      if (opts.keepAliveDays) {
+        const lastActivity = getLastActivity_();
+        const idleMs = Date.now() - lastActivity;
+        if (lastActivity > 0 && idleMs <= opts.keepAliveDays * 86400000) {
+          attemptSilentKeepAlive_(container, opts);
+          return;
+        }
+        localStorage.removeItem(ACTIVITY_KEY_);
+      }
       localStorage.removeItem('lta_id_token');
     }
 
-    const wrap = document.createElement('div');
-    wrap.className = 'max-w-sm mx-auto text-center flex flex-col items-center gap-4 p-6';
-    wrap.innerHTML =
-      '<h1 class="font-headline-md text-headline-md text-on-surface">' + (opts.title || 'Acceso restringido') + '</h1>' +
-      '<p class="font-body-sm text-body-sm text-on-surface-variant">' + (opts.subtitle || 'Inicia sesión con tu cuenta de Google autorizada.') + '</p>' +
-      '<div id="google-signin-btn"></div>' +
-      '<p id="auth-error" class="font-body-sm text-body-sm text-error hidden"></p>';
-    container.appendChild(wrap);
-
-    window.LTA_AUTH.renderButton(document.getElementById('google-signin-btn'));
+    showLoginScreen_(container, opts);
   }
 
   function signOut() {
     localStorage.removeItem('lta_id_token');
+    localStorage.removeItem(ACTIVITY_KEY_);
     if (window.LTA_AUTH) window.LTA_AUTH.signOut();
     location.reload();
   }

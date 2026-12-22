@@ -358,6 +358,8 @@
     window.LTA_AUTH_GATE.renderGate(document.getElementById('auth-gate'), {
       title: 'Mi Cuenta',
       subtitle: 'Inicia sesión con tu cuenta de Google para ver y editar tus datos guardados.',
+      keepAliveDays: 5,
+      onTokenRefreshed: (token) => { idToken = token; },
       onSignedIn: async (token, profile) => {
         idToken = token;
         document.getElementById('auth-gate').classList.add('hidden');

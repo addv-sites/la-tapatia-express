@@ -323,6 +323,7 @@
     window.LTA_AUTH_GATE.renderGate(document.getElementById('auth-gate'), {
       title: 'Historial de Pedidos',
       subtitle: 'Inicia sesión con tu cuenta de Google para ver tus pedidos anteriores.',
+      keepAliveDays: 5,
       onSignedIn: async (token) => {
         document.getElementById('auth-gate').classList.add('hidden');
         document.getElementById('history-content').classList.remove('hidden');
