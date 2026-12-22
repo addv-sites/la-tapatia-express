@@ -51,6 +51,29 @@
     });
   }
 
+  /**
+   * Qué compró + desglose comida/envío por pedido — para que el staff pueda
+   * sugerir platillos basándose en el historial real del cliente, no solo
+   * ver el total cobrado.
+   */
+  function orderDetailRow(o) {
+    let items;
+    try { items = JSON.parse(o.items || '[]'); } catch (e) { items = []; }
+    const itemsSummary = items.map((it) => it.quantity + 'x ' + window.LTA_ESCAPE.html(it.name)).join(', ') || '—';
+    const deliveryFee = Number(o.delivery_fee || 0);
+    const breakdownLine = deliveryFee > 0
+      ? '<p class="font-label-sm text-[10.5px] text-on-surface-variant">Comida ' + money(o.subtotal) + ' · Envío ' + money(deliveryFee) + '</p>'
+      : '';
+    return '<div class="flex flex-col gap-0.5 border-b border-surface-container-high py-2 last:border-b-0">' +
+      '<div class="flex items-center justify-between font-body-sm text-body-sm">' +
+      '<span class="text-on-surface-variant">' + window.LTA_ESCAPE.html(o.order_id) + ' · ' + window.LTA_DATE.formatDateOnly(o.created_at) + '</span>' +
+      '<span class="font-bold text-on-surface">' + money(o.total) + '</span>' +
+      '</div>' +
+      '<p class="font-label-sm text-[11px] text-on-surface">' + itemsSummary + '</p>' +
+      breakdownLine +
+      '</div>';
+  }
+
   async function selectClient(email) {
     activeEmail = email;
     renderList();
@@ -92,11 +115,7 @@
       const ordersEl = document.getElementById('client-orders');
       if (ordersEl) {
         ordersEl.innerHTML = orders.length
-          ? orders.slice(0, 8).map((o) =>
-              '<div class="flex items-center justify-between font-body-sm text-body-sm border-b border-surface-container-high py-1.5 last:border-b-0">' +
-              '<span class="text-on-surface-variant">' + o.order_id + ' · ' + window.LTA_DATE.formatDateOnly(o.created_at) + '</span>' +
-              '<span class="font-bold text-on-surface">' + money(o.total) + '</span></div>'
-            ).join('')
+          ? orders.slice(0, 8).map(orderDetailRow).join('')
           : '<p class="font-body-sm text-body-sm text-on-surface-variant">Sin pedidos registrados.</p>';
       }
     } catch (err) {

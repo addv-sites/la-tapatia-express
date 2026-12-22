@@ -80,7 +80,7 @@
         ? '<div class="flex gap-2 flex-wrap">' + inc.photos.map((url) =>
             '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Foto del problema" class="w-16 h-16 rounded-lg object-cover border border-outline-variant"></a>'
           ).join('') + '</div>'
-        : '');
+        : '<p class="font-label-sm text-[11px] text-on-surface-variant italic">Sin fotos adjuntas.</p>');
 
     card.appendChild(orderDetailBlock(inc));
 

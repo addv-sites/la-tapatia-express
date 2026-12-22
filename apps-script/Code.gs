@@ -1761,9 +1761,17 @@
         const headers = values[0];
         const orderCol = headers.indexOf('order_id');
         const tsCol = headers.indexOf('timestamp');
+        // Comparar por tiempo real (getTime), no por tipo exacto: la columna
+        // "timestamp" se autoformatea en Sheets como fecha/hora, así que
+        // getValues() regresa un objeto Date — un "===" contra el string que
+        // mandó el cliente nunca es true aunque sea la misma fila (por eso
+        // "Incidencia no encontrada" salía siempre).
+        const targetTime = new Date(String(payload.timestamp).replace(' ', 'T')).getTime();
         let rowIndex = -1;
         for (let i = 1; i < values.length; i++) {
-          if (values[i][orderCol] === payload.order_id && values[i][tsCol] === payload.timestamp) { rowIndex = i + 1; break; }
+          if (values[i][orderCol] !== payload.order_id) continue;
+          const rowTime = new Date(values[i][tsCol]).getTime();
+          if (rowTime === targetTime) { rowIndex = i + 1; break; }
         }
         if (rowIndex < 0) throw new Error('Incidencia no encontrada');
 
