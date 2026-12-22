@@ -107,7 +107,7 @@
     el.innerHTML =
       '<span aria-hidden="true">⏳</span>' +
       '<span class="flex-1 min-w-0 font-body-sm text-body-sm">Tu sesión expira en <b id="lta-session-countdown" class="font-mono">--:--</b></span>' +
-      '<button id="lta-session-keep" type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-white text-primary-dark font-label-sm text-label-sm font-bold">Seguir conectado</button>';
+      '<button id="lta-session-keep" type="button" class="shrink-0 min-h-[36px] px-3.5 rounded-lg bg-white text-primary font-label-sm text-label-sm font-bold hover:bg-crema-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2">Seguir conectado</button>';
     document.body.appendChild(el);
     document.getElementById('lta-session-keep').addEventListener('click', attemptSilentRefresh_);
 
