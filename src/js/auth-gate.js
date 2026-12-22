@@ -38,6 +38,115 @@
     return location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   }
 
+  // --- Aviso antes de que expire el idToken de Google (~1h, lo fija Google,
+  // no nosotros) --- el admin configura cuántos minutos antes avisar en
+  // Configuraciones → Sesión (CONFIG.admin_session_warning_minutes). Al
+  // llegar ese punto se muestra un aviso con cuenta regresiva y un botón
+  // "Seguir conectado" que intenta renovar el acceso sin perder lo que el
+  // usuario estaba haciendo.
+  let sessionWarnTimer_ = null;
+  let sessionTickTimer_ = null;
+  const DEFAULT_WARN_MINUTES_ = 10;
+
+  function clearSessionWarning_() {
+    if (sessionWarnTimer_) { clearTimeout(sessionWarnTimer_); sessionWarnTimer_ = null; }
+    if (sessionTickTimer_) { clearInterval(sessionTickTimer_); sessionTickTimer_ = null; }
+    const el = document.getElementById('lta-session-warning');
+    if (el) el.remove();
+  }
+
+  function fmtCountdown_(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  function showExplicitSignIn_() {
+    const el = document.getElementById('lta-session-warning');
+    if (!el) return;
+    el.innerHTML =
+      '<span class="flex-1 min-w-0 font-body-sm text-[12.5px]">Confirma tu cuenta para seguir conectado:</span>' +
+      '<div id="lta-session-btn" class="shrink-0"></div>';
+    window.LTA_AUTH.renderButton(document.getElementById('lta-session-btn'), { type: 'standard', size: 'medium', text: 'continue_with' });
+  }
+
+  function attemptSilentRefresh_() {
+    const btn = document.getElementById('lta-session-keep');
+    if (btn) { btn.disabled = true; btn.textContent = 'Conectando…'; }
+    if (!window.google || !window.google.accounts) { showExplicitSignIn_(); return; }
+    window.google.accounts.id.prompt((notification) => {
+      if (notification.isNotDisplayed() || notification.isSkippedMoment() || notification.isDismissedMoment()) {
+        showExplicitSignIn_();
+      }
+      // Si sí se mostró y el usuario confirma, onCredentialResponse dispara
+      // onAuthChange más abajo y eso ya oculta el aviso y reprograma el timer.
+    });
+  }
+
+  function showSessionWarning_(expMs) {
+    if (document.getElementById('lta-session-warning')) return;
+    const el = document.createElement('div');
+    el.id = 'lta-session-warning';
+    el.className = 'fixed bottom-6 left-6 z-[100] max-w-[320px] bg-secondary text-on-secondary rounded-xl shadow-2xl p-3.5 flex items-center gap-3';
+    el.innerHTML =
+      '<span aria-hidden="true">⏳</span>' +
+      '<span class="flex-1 min-w-0 font-body-sm text-body-sm">Tu sesión expira en <b id="lta-session-countdown" class="font-mono">--:--</b></span>' +
+      '<button id="lta-session-keep" type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-white text-primary-dark font-label-sm text-label-sm font-bold">Seguir conectado</button>';
+    document.body.appendChild(el);
+    document.getElementById('lta-session-keep').addEventListener('click', attemptSilentRefresh_);
+
+    sessionTickTimer_ = setInterval(() => {
+      const remain = expMs - Date.now();
+      const countdownEl = document.getElementById('lta-session-countdown');
+      if (countdownEl) countdownEl.textContent = fmtCountdown_(remain);
+      if (remain <= 0) {
+        // No forzamos el cierre aquí — la siguiente llamada a Apps Script ya
+        // va a fallar sola con el token vencido, y cada página ya muestra ese
+        // error. Esto solo quita el aviso para no dejarlo colgado en $0:00.
+        clearSessionWarning_();
+      }
+    }, 1000);
+  }
+
+  function scheduleSessionWarning_(profile, warnMinutes) {
+    clearSessionWarning_();
+    if (!profile || !profile.exp) return;
+    const expMs = profile.exp * 1000;
+    const warnAtMs = expMs - warnMinutes * 60000;
+    const delay = warnAtMs - Date.now();
+    if (delay <= 0) {
+      showSessionWarning_(expMs);
+    } else {
+      sessionWarnTimer_ = setTimeout(() => showSessionWarning_(expMs), delay);
+    }
+  }
+
+  /**
+   * Primer login: dispara opts.onSignedIn completo, igual que siempre.
+   * Refresco silencioso (tras "Seguir conectado"): dispara solo
+   * opts.onTokenRefreshed si la página lo definió — NUNCA vuelve a correr
+   * opts.onSignedIn completo, porque varias páginas tienen ahí efectos que
+   * no son seguros de repetir (ej. admin-pedidos.js arranca un
+   * setInterval de polling sin limpiar el anterior).
+   * El aviso de expiración en sí solo se activa si la página pidió
+   * opts.watchSessionExpiry — así no cambia nada para las superficies que
+   * no lo pidieron (repartidor, portal, analítica, sitio público).
+   */
+  function handleSignedIn_(idToken, profile, opts, isRefresh) {
+    clearSessionWarning_();
+    if (isRefresh) {
+      if (opts.onTokenRefreshed) opts.onTokenRefreshed(idToken, profile);
+    } else {
+      opts.onSignedIn(idToken, profile);
+    }
+    if (!opts.watchSessionExpiry) return;
+    window.LTA_API.callAction('config.read', {}, null)
+      .then((data) => Number((data.config || {}).admin_session_warning_minutes) || DEFAULT_WARN_MINUTES_)
+      .catch(() => DEFAULT_WARN_MINUTES_)
+      .then((minutes) => scheduleSessionWarning_(profile, minutes));
+  }
+
   function renderGate(container, opts) {
     const cfg = window.SITE_CONFIG;
     container.innerHTML = '';
@@ -56,6 +165,19 @@
       localStorage.setItem('lta_id_token', buildLocalDevToken_());
     }
 
+    // El init() y el listener van siempre, incluso cuando el token en
+    // localStorage todavía es válido — los necesita el aviso de expiración
+    // para poder pedirle a Google un token fresco más adelante sin que el
+    // usuario tenga que volver a pasar por la pantalla de login.
+    let signedInOnce_ = false;
+    window.LTA_AUTH.init();
+    window.LTA_AUTH.onAuthChange(({ idToken, profile }) => {
+      if (!idToken) return;
+      localStorage.setItem('lta_id_token', idToken);
+      handleSignedIn_(idToken, profile, opts, signedInOnce_);
+      signedInOnce_ = true;
+    });
+
     // Sesión persistida en localStorage (no sessionStorage): en PWA/mobile
     // el sistema mata el proceso de la pestaña al mandarla a segundo plano
     // y sessionStorage desaparece con él, aunque el usuario nunca "cerró"
@@ -66,7 +188,8 @@
       const profile = decodeJwtPayload_(storedToken);
       const nowSec = Math.floor(Date.now() / 1000);
       if (profile && profile.exp && profile.exp > nowSec) {
-        opts.onSignedIn(storedToken, profile);
+        handleSignedIn_(storedToken, profile, opts, false);
+        signedInOnce_ = true;
         return;
       }
       localStorage.removeItem('lta_id_token');
@@ -81,14 +204,7 @@
       '<p id="auth-error" class="font-body-sm text-body-sm text-error hidden"></p>';
     container.appendChild(wrap);
 
-    window.LTA_AUTH.init();
     window.LTA_AUTH.renderButton(document.getElementById('google-signin-btn'));
-
-    window.LTA_AUTH.onAuthChange(({ idToken, profile }) => {
-      if (!idToken) return;
-      localStorage.setItem('lta_id_token', idToken);
-      opts.onSignedIn(idToken, profile);
-    });
   }
 
   function signOut() {

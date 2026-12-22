@@ -65,6 +65,7 @@
       <button id="tab-horario" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Horario</button>
       <button id="tab-repartidores" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Repartidores</button>
       <button id="tab-pago" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Pago</button>
+      <button id="tab-sesion" type="button" class="flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold text-on-surface-variant">Sesión</button>
     </div>
 
     <div id="panel-envio" class="flex flex-col gap-4">
@@ -172,6 +173,23 @@
         <label class="flex flex-col gap-1 font-label-sm text-label-sm">CLABE o número de tarjeta
           <input id="cfg-bank-number" type="text" inputmode="numeric" placeholder="Ej. 012180001234567895" class="h-10 px-3 rounded-lg bg-surface-container-low font-mono">
         </label>
+      </div>
+    </div>
+
+    <div id="panel-sesion" class="hidden flex-col gap-4">
+      <div class="flex items-center gap-2 px-1">
+        <svg class="w-4 h-4 text-primary" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-clock"/></svg>
+        <h2 class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">Sesión del panel</h2>
+      </div>
+      <div class="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3">
+        <p class="font-label-md text-label-md font-bold text-on-surface">Avisarme antes de que expire</p>
+        <p class="font-body-sm text-[12px] text-on-surface-variant -mt-1">El acceso de Google dura ~1 hora y eso no lo controlamos nosotros — esto solo define cuántos minutos antes te avisamos con un botón para seguir conectado sin perder lo que estabas haciendo.</p>
+        <div class="flex gap-2" id="session-warning-options" role="radiogroup" aria-label="Minutos de aviso antes de expirar">
+          <button type="button" data-min="5" class="session-min-btn flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold bg-surface-container text-on-surface-variant" role="radio" aria-checked="false">5 min</button>
+          <button type="button" data-min="10" class="session-min-btn flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold bg-surface-container text-on-surface-variant" role="radio" aria-checked="false">10 min</button>
+          <button type="button" data-min="15" class="session-min-btn flex-1 min-h-[40px] rounded-lg font-label-md text-label-md font-bold bg-surface-container text-on-surface-variant" role="radio" aria-checked="false">15 min</button>
+        </div>
+        <p class="font-body-sm text-[11px] text-on-surface-variant">Este selector guarda solo — no necesita el botón "Guardar configuración".</p>
       </div>
     </div>
   </div>

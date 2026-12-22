@@ -52,7 +52,7 @@ Carga **una fila** con la sucursal Morelia:
 
 ### `CONFIG`
 ```
-delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	delivery_whatsapp_number	legal_entity_name	terms_version	promo_enabled	promo_orders_threshold	bank_account_name	bank_account_bank	bank_account_number
+delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	delivery_whatsapp_number	legal_entity_name	terms_version	promo_enabled	promo_orders_threshold	bank_account_name	bank_account_bank	bank_account_number	admin_session_warning_minutes
 ```
 `delivery_whatsapp_number` es el WhatsApp del servicio de reparto externo — ahí se mandan los links de "Generar link de reparto". Se edita desde `/admin/config-envio/` (pestaña Repartidores). `promo_enabled`/`promo_orders_threshold` son del sistema de promociones automáticas (envío gratis cada N pedidos entregados seguidos) — se editan desde `/admin/clientes/`. `bank_account_*` son los datos para recibir pagos por transferencia (titular, banco, CLABE o tarjeta) — se editan desde `/admin/config-envio/` (pestaña Pago) y **nunca** se mandan por el `config.read` público; solo se exponen vía `config.readFull` (STAFF), al crear un pedido por transferencia, o mientras ese pago siga pendiente.
 `legal_entity_name` y `terms_version` alimentan `/legal/` (Aviso de Privacidad + Términos) y el modal de aceptación del checkout — mientras `legal_entity_name` esté vacío, la página legal muestra un aviso de "dato pendiente de configurar" en vez de inventar un nombre. Sube `terms_version` (ej. de `2026-10-05-v1` a `2026-11-01-v2`) cada vez que cambies el texto legal para que se vuelva a pedir aceptación a todos los clientes.
@@ -61,6 +61,8 @@ delivery_enabled	delivery_tariff_table	delivery_extra_km_cost	delivery_max_km	de
 TRUE	[{"km":1,"cost":40},{"km":2,"cost":45},{"km":3,"cost":50}]	10	30
 ```
 `delivery_tariff_table` es un **JSON** (texto plano en una sola celda): un arreglo de `{"km":N,"cost":M}`, uno por cada kilómetro completo. Se edita cómodamente desde `/admin/config-envio/` (tabla con botón "Agregar escalón") — no hace falta tocar el JSON a mano salvo para la carga inicial. `delivery_extra_km_cost` aplica a distancias más allá del último km de la tabla; `delivery_max_km` es la distancia tope — pasándola, el sitio no ofrece entrega a domicilio para esa dirección.
+
+`admin_session_warning_minutes` (numérico, ej. `10`): minutos antes de que expire el idToken de Google (~1h, lo fija Google) en los que el panel admin muestra un aviso con cuenta regresiva y botón "Seguir conectado". Se edita desde `/admin/config-envio/` → pestaña Sesión. Si la celda está vacía, el frontend usa 10 por default.
 
 > **Si ya tenías la versión anterior de esta hoja** (columnas `delivery_zone_1_km_max`, `delivery_zone_1_cost`, `delivery_zone_2_*`, `delivery_zone_3_*`): bórralas y agrega las 3 columnas nuevas de arriba en su lugar — es un reemplazo, no conviven ambos esquemas.
 

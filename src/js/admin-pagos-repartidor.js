@@ -193,6 +193,8 @@
     window.LTA_AUTH_GATE.renderGate(document.getElementById('auth-gate'), {
       title: 'Pagos a repartidor',
       subtitle: 'Acceso solo para staff autorizado de La Tapatía Express.',
+      watchSessionExpiry: true,
+      onTokenRefreshed: (token) => { idToken = token; },
       onSignedIn: async (token) => {
         idToken = token;
         document.getElementById('auth-gate').classList.add('hidden');

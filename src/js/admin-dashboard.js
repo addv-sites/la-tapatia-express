@@ -24,6 +24,7 @@
     window.LTA_AUTH_GATE.renderGate(document.getElementById('auth-gate'), {
       title: 'Panel de Administración',
       subtitle: 'Inicia sesión con tu cuenta de Google autorizada para el equipo.',
+      watchSessionExpiry: true,
       onSignedIn: async (token, profile) => {
         document.getElementById('auth-gate').classList.add('hidden');
         document.getElementById('dashboard-content').classList.remove('hidden');

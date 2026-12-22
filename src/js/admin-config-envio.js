@@ -102,6 +102,7 @@
       document.getElementById('cfg-hours-' + d.key + '-open').value = config['hours_' + d.key + '_open'] || '';
       document.getElementById('cfg-hours-' + d.key + '-close').value = config['hours_' + d.key + '_close'] || '';
     });
+    setSessionWarningActive_(Number(config.admin_session_warning_minutes) || 10);
   }
 
   async function save() {
@@ -198,9 +199,33 @@
     }
   }
 
+  function setSessionWarningActive_(minutes) {
+    document.querySelectorAll('.session-min-btn').forEach((btn) => {
+      const active = Number(btn.dataset.min) === minutes;
+      btn.classList.toggle('bg-primary-fixed', active);
+      btn.classList.toggle('text-on-primary-fixed', active);
+      btn.classList.toggle('bg-surface-container', !active);
+      btn.classList.toggle('text-on-surface-variant', !active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+
+  async function saveSessionWarning_(minutes, btn) {
+    btn.disabled = true;
+    try {
+      await window.LTA_API.callAction('config.update', { admin_session_warning_minutes: minutes }, idToken);
+      setSessionWarningActive_(minutes);
+      window.LTA_TOAST.show('Guardado: avisa ' + minutes + ' min antes de expirar.');
+    } catch (err) {
+      window.LTA_TOAST.show('Error: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function showTab(which) {
-    const panels = { envio: 'panel-envio', horario: 'panel-horario', repartidores: 'panel-repartidores', pago: 'panel-pago' };
-    const tabs = { envio: 'tab-envio', horario: 'tab-horario', repartidores: 'tab-repartidores', pago: 'tab-pago' };
+    const panels = { envio: 'panel-envio', horario: 'panel-horario', repartidores: 'panel-repartidores', pago: 'panel-pago', sesion: 'panel-sesion' };
+    const tabs = { envio: 'tab-envio', horario: 'tab-horario', repartidores: 'tab-repartidores', pago: 'tab-pago', sesion: 'tab-sesion' };
     Object.keys(panels).forEach((key) => {
       document.getElementById(panels[key]).style.display = which === key ? 'flex' : 'none';
       const tab = document.getElementById(tabs[key]);
@@ -223,6 +248,10 @@
     document.getElementById('tab-horario').addEventListener('click', () => showTab('horario'));
     document.getElementById('tab-repartidores').addEventListener('click', () => showTab('repartidores'));
     document.getElementById('tab-pago').addEventListener('click', () => showTab('pago'));
+    document.getElementById('tab-sesion').addEventListener('click', () => showTab('sesion'));
+    document.querySelectorAll('.session-min-btn').forEach((btn) => {
+      btn.addEventListener('click', () => saveSessionWarning_(Number(btn.dataset.min), btn));
+    });
     window.LTA_AUTH_GATE.wireSignOutButton(document.getElementById('btn-signout-header'));
 
     document.getElementById('btn-add-driver').addEventListener('click', openAddDriverModal_);
@@ -236,6 +265,8 @@
     window.LTA_AUTH_GATE.renderGate(document.getElementById('auth-gate'), {
       title: 'Configuraciones',
       subtitle: 'Acceso solo para staff autorizado de La Tapatía Express.',
+      watchSessionExpiry: true,
+      onTokenRefreshed: (token) => { idToken = token; },
       onSignedIn: async (token) => {
         idToken = token;
         document.getElementById('auth-gate').classList.add('hidden');
