@@ -67,7 +67,7 @@
       '<div class="grid grid-cols-3 gap-2.5 mb-5">' +
       '  <div class="bg-surface-container-low rounded-xl p-3"><p class="font-headline-sm text-headline-sm text-on-surface">' + client.orders + '</p><p class="font-label-sm text-[10px] uppercase tracking-wide text-on-surface-variant">Pedidos</p></div>' +
       '  <div class="bg-surface-container-low rounded-xl p-3"><p class="font-headline-sm text-headline-sm text-on-surface">' + money(client.spend) + '</p><p class="font-label-sm text-[10px] uppercase tracking-wide text-on-surface-variant">Gasto total</p></div>' +
-      '  <div class="bg-surface-container-low rounded-xl p-3"><p class="font-headline-sm text-headline-sm text-on-surface">' + (client.last_order_at ? client.last_order_at.split(' ')[0] : '—') + '</p><p class="font-label-sm text-[10px] uppercase tracking-wide text-on-surface-variant">Última visita</p></div>' +
+      '  <div class="bg-surface-container-low rounded-xl p-3"><p class="font-headline-sm text-headline-sm text-on-surface">' + (client.last_order_at ? window.LTA_DATE.formatDateOnly(client.last_order_at) : '—') + '</p><p class="font-label-sm text-[10px] uppercase tracking-wide text-on-surface-variant">Última visita</p></div>' +
       '</div>' +
       '<div class="mb-4"><h3 class="font-label-sm text-[10.5px] uppercase tracking-wide text-on-surface-variant mb-1">Dirección guardada</h3>' +
       '  <p class="font-body-md text-body-md text-on-surface">' + window.LTA_ESCAPE.html(client.address || 'Sin dirección guardada') + '</p>' +
@@ -94,7 +94,7 @@
         ordersEl.innerHTML = orders.length
           ? orders.slice(0, 8).map((o) =>
               '<div class="flex items-center justify-between font-body-sm text-body-sm border-b border-surface-container-high py-1.5 last:border-b-0">' +
-              '<span class="text-on-surface-variant">' + o.order_id + ' · ' + String(o.created_at).split(' ')[0] + '</span>' +
+              '<span class="text-on-surface-variant">' + o.order_id + ' · ' + window.LTA_DATE.formatDateOnly(o.created_at) + '</span>' +
               '<span class="font-bold text-on-surface">' + money(o.total) + '</span></div>'
             ).join('')
           : '<p class="font-body-sm text-body-sm text-on-surface-variant">Sin pedidos registrados.</p>';

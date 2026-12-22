@@ -41,7 +41,7 @@
     } else {
       const itemsSummary = (order.items || []).map((it) => it.quantity + 'x ' + window.LTA_ESCAPE.html(it.name)).join(', ') || '—';
       detail.innerHTML =
-        '<p class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">' + window.LTA_ESCAPE.html(order.created_at || '') + ' · ' + orderTypeLabel(order.order_type) + '</p>' +
+        '<p class="font-label-sm text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">' + window.LTA_ESCAPE.html(order.created_at ? window.LTA_DATE.format(order.created_at) : '') + ' · ' + orderTypeLabel(order.order_type) + '</p>' +
         (order.delivery_address ? '<p class="font-body-sm text-body-sm text-on-surface">' + window.LTA_ESCAPE.html(order.delivery_address) + '</p>' : '') +
         '<p class="font-body-sm text-body-sm text-on-surface">' + itemsSummary + '</p>' +
         (order.total != null && order.total !== ''

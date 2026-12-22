@@ -139,7 +139,7 @@
     row.className = 'flex items-center justify-between gap-2 border-t border-dashed border-outline-variant pt-1.5 text-[11.5px]';
     const isPaid = order.driver_payment_status === 'pagado';
     row.innerHTML =
-      '<span class="text-on-surface-variant">' + order.order_id + ' · ' + String(order.created_at).slice(0, 10) +
+      '<span class="text-on-surface-variant">' + order.order_id + ' · ' + window.LTA_DATE.formatDateOnly(order.created_at) +
       ' · <span class="font-bold">' + reasonLabel(order) + '</span></span>' +
       '<span class="font-bold">' + money(order.driver_payout || 0) + '</span>';
 
