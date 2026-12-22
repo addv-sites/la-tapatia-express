@@ -20,6 +20,15 @@
     { key: 'last_order_at', label: 'Última visita' }
   ];
 
+  /** Quita acentos para comparar "gonzalez" contra "González" — sin esto el buscador parecía no hacer nada con nombres acentuados. */
+  const COMBINING_MARKS_RE = new RegExp('[' + String.fromCharCode(0x0300) + '-' + String.fromCharCode(0x036f) + ']', 'g');
+  function stripAccents_(s) {
+    return String(s || '').normalize('NFD').replace(COMBINING_MARKS_RE, '');
+  }
+  function norm_(s) {
+    return stripAccents_(s).toLowerCase();
+  }
+
   function initials(name) {
     return String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   }
@@ -29,10 +38,20 @@
 
   function renderList() {
     const el = document.getElementById('client-list');
-    document.getElementById('client-count').textContent =
-      filteredClients.length + (filteredClients.length === 1 ? ' cliente' : ' clientes');
+    const unit = (n) => (n === 1 ? ' cliente' : ' clientes');
+    document.getElementById('client-count').textContent = lastQuery
+      ? filteredClients.length + ' de ' + allClients.length + unit(allClients.length)
+      : filteredClients.length + unit(filteredClients.length);
     if (!filteredClients.length) {
-      el.innerHTML = '<p class="p-4 font-body-sm text-body-sm text-on-surface-variant">Sin resultados.</p>';
+      el.innerHTML =
+        '<div class="flex flex-col items-center text-center gap-1.5 px-4 py-8">' +
+        '<svg class="w-7 h-7 text-outline-variant" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-search"/></svg>' +
+        '<p class="font-body-sm text-body-sm text-on-surface-variant">Sin coincidencias.</p>' +
+        '<p class="font-label-sm text-[11px] text-on-surface-variant max-w-[22ch]">Prueba solo con el apellido, o busca por los últimos dígitos del teléfono.</p>' +
+        (lastQuery ? '<button type="button" id="client-search-reset" class="mt-1 font-label-sm text-label-sm font-bold text-primary">Limpiar búsqueda</button>' : '') +
+        '</div>';
+      const resetBtn = document.getElementById('client-search-reset');
+      if (resetBtn) resetBtn.addEventListener('click', resetSearch_);
       return;
     }
     el.innerHTML = filteredClients.map((c) => (
@@ -156,21 +175,30 @@
   }
 
   function applyFilter(query) {
-    lastQuery = query.trim().toLowerCase();
+    lastQuery = query.trim();
+    document.getElementById('client-search-clear').classList.toggle('hidden', !lastQuery);
     recomputeFilteredClients();
   }
 
   function recomputeFilteredClients() {
     const q = lastQuery;
+    const nq = norm_(q);
     filteredClients = allClients.filter((c) => {
       const matchesQuery = !q ||
-        (c.name || '').toLowerCase().includes(q) ||
+        norm_(c.name).includes(nq) ||
         (c.phone || '').includes(q) ||
-        (c.email || '').toLowerCase().includes(q);
+        norm_(c.email).includes(nq);
       const matchesPromo = !promoFilterOn || Number(c.promo_free_delivery_credits || 0) > 0;
       return matchesQuery && matchesPromo;
     });
     renderList();
+  }
+
+  function resetSearch_() {
+    const input = document.getElementById('client-search');
+    input.value = '';
+    input.focus();
+    applyFilter('');
   }
 
   function togglePromoFilter() {
@@ -249,6 +277,7 @@
     wireExportMenu();
 
     document.getElementById('client-search').addEventListener('input', (e) => applyFilter(e.target.value));
+    document.getElementById('client-search-clear').addEventListener('click', resetSearch_);
     document.getElementById('promo-filter-chip').addEventListener('click', togglePromoFilter);
     document.getElementById('promo-save').addEventListener('click', savePromoConfig);
     document.getElementById('promo-enabled').addEventListener('change', (e) => togglePromoEnabled(e.target.checked));

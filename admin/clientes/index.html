@@ -83,8 +83,14 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 mb-4">
-      <input id="client-search" type="text" placeholder="Buscar por nombre, teléfono o email…"
-        class="flex-1 min-w-[200px] h-11 px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary/30">
+      <div class="relative flex-1 min-w-[200px]">
+        <input id="client-search" type="text" placeholder="Buscar por nombre, teléfono o email…" autocomplete="off"
+          class="w-full h-11 pl-3.5 pr-9 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary/30">
+        <button id="client-search-clear" type="button" aria-label="Limpiar búsqueda"
+          class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center">
+          <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-close"/></svg>
+        </button>
+      </div>
 
       <button id="promo-filter-chip" type="button" class="h-11 px-3.5 rounded-lg bg-surface-container border border-outline-variant font-label-sm text-label-sm font-bold text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
         <svg class="w-3.5 h-3.5" aria-hidden="true"><use href="../../assets/icons/sprite.svg#icon-check"/></svg>
