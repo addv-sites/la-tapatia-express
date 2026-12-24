@@ -202,6 +202,21 @@
       cache.put(key, String(count + 1), 60);
     }
 
+    /**
+     * Techo global independiente del sessionId (que el cliente controla y puede
+     * rotar libremente). checkRateLimit_ por sí solo no frena un script que
+     * manda un sessionId nuevo en cada request; este contador, con una sola
+     * key fija compartida por todos los llamantes, sí. Pensado como fusible de
+     * costo para acciones que algún día lleguen a pegarle a un proveedor de
+     * pago (ej. geocodificación), no como límite de uso normal.
+     */
+    function checkGlobalRateLimit_(key, limit, windowSeconds) {
+      const cache = CacheService.getScriptCache();
+      const count = Number(cache.get(key) || 0);
+      if (count >= limit) throw new Error('El buscador de direcciones está saturado, intenta en unos minutos');
+      cache.put(key, String(count + 1), windowSeconds);
+    }
+
     function withLock_(fn) {
       const lock = LockService.getScriptLock();
       lock.waitLock(10000);
@@ -295,7 +310,8 @@
     }
 
     function action_geoReverseGeocode_(payload, sessionId) {
-      checkRateLimit_(sessionId, { prefix: 'rl_geo_', limit: 20 });
+      checkRateLimit_(sessionId, { prefix: 'rl_geo_', limit: 10 });
+      checkGlobalRateLimit_('rl_geo_global', 600, 21600); // fusible: 600 cada 6h, para toda la app
       const lat = Number(payload.lat);
       const lng = Number(payload.lng);
       if (!lat || !lng) throw new Error('Faltan coordenadas');
@@ -340,7 +356,8 @@
     }
 
     function action_geoSearch_(payload, sessionId) {
-      checkRateLimit_(sessionId, { prefix: 'rl_geo_', limit: 20 });
+      checkRateLimit_(sessionId, { prefix: 'rl_geo_', limit: 10 });
+      checkGlobalRateLimit_('rl_geo_global', 600, 21600); // fusible: 600 cada 6h, para toda la app
       const q = String(payload.q || '').trim();
       if (q.length < 4) throw new Error('Escribe al menos 4 caracteres para buscar');
       if (q.length > 200) throw new Error('Búsqueda demasiado larga');
@@ -1891,7 +1908,15 @@
     // Router
     // ---------------------------------------------------------------------------
 
-    const PUBLIC_ACTIONS = ['catalog.read', 'config.read', 'order.create', 'order.trackingRead', 'geo.reverseGeocode', 'geo.search', 'delivery.quote'];
+    // geo.reverseGeocode y geo.search se quitaron de este allowlist a propósito:
+    // son las únicas acciones públicas que algún día le pegan a un proveedor de
+    // pago (ver fase "hibrido acotado" de geocodificación). doGet() expone
+    // acción+sessionId como parámetros de URL en texto plano — trivialmente
+    // cursables por script/curl sin pasar por el navegador. Quedan solo
+    // accesibles por doPost() (igual que order.create), que exige armar un
+    // body JSON — no frena un atacante decidido, pero sí sube el costo de
+    // scrapearlas a escala y las saca de logs/URLs/caches de terceros.
+    const PUBLIC_ACTIONS = ['catalog.read', 'config.read', 'order.create', 'order.trackingRead', 'delivery.quote'];
 
     function route_(action, payload, idToken, sessionId) {
       switch (action) {

@@ -387,7 +387,7 @@
     const previous = addressEl.value;
     setAddressState('approx', 'Buscando dirección de ese punto…');
     try {
-      const data = await window.LTA_API.readAction('geo.reverseGeocode', { lat: ll.lat, lng: ll.lng });
+      const data = await window.LTA_API.callAction('geo.reverseGeocode', { lat: ll.lat, lng: ll.lng });
       addressEl.value = data.address;
       setAddressState('ok', 'Pin ajustado a mano — así se entrega tu pedido.');
     } catch (err) {
@@ -430,7 +430,7 @@
     const q = query.trim();
     if (q.length < 4) { box.classList.add('hidden'); return []; }
     try {
-      const data = await window.LTA_API.readAction('geo.search', { q: q + ', Morelia, Michoacán' });
+      const data = await window.LTA_API.callAction('geo.search', { q: q + ', Morelia, Michoacán' });
       return data.results || [];
     } catch (err) {
       return [];
