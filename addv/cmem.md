@@ -91,3 +91,16 @@ Sesión de varios fixes + una feature grande:
 **Limitación:** las incidencias viejas de `#TA-0057` no tienen snapshot — si el pedido ya se borró, ese teléfono específico ya no se puede recuperar (no se inventa).
 
 **Pendiente:** ninguno — usuario ya repegó `Code.gs` y agregó la columna `order_snapshot`, confirmado en producción.
+
+## 2026-12-24 — Mapa a la sucursal en app repartidor + geocodificación híbrida con Google (en curso)
+
+**Pedido 1:** la app repartidor abre mapa a la dirección de entrega pero no a la de recolección (sucursal).
+- 6 propuestas visuales (artifact), usuario eligió **Propuesta 6** (enlace discreto "Ver ruta a la sucursal"). `repartidor/d/index.html` + `reparto-link.js`. Commit `1e6b456`.
+
+**Pedido 2:** captura real del buscador de direcciones (Nominatim/OSM) fallando — "algunas no las encuentra, otras no las toma" — pidió evaluar Google Maps con operabilidad tipo Uber.
+- Análisis con costos reales de Google Maps Platform (verificados contra fuente oficial, no inventados: 10k/mes gratis por API, luego $5/1000 Geocoding y $2.83/1000 Autocomplete) + riesgo de ToS (contenido de Places no puede mostrarse cerca de un mapa no-Google como el Leaflet actual) + hueco de seguridad real: `geo.search`/`geo.reverseGeocode` eran públicas por GET con `sessionId` rotable por el cliente, sin protección real.
+- Usuario eligió alternativa **C (híbrida acotada)**: Google solo para texto→lat/lng, Leaflet/OSM se queda dibujando el pin. Pidió hacerlo en dos pasos.
+- [x] **Paso 1 (hecho y desplegado):** `geo.search`/`geo.reverseGeocode` ya solo por POST, límite por sesión 20→10/min, + techo global nuevo de 600/6h independiente del `sessionId` (`checkGlobalRateLimit_`). Commit `daee263`, ya repegado en Apps Script.
+- [ ] **Paso 2 (no iniciado) — bloqueado en el usuario:** falta crear el proyecto de Google Cloud con facturación, habilitar Geocoding API + Places API (New), y configurar **cuota diaria dura** en Cloud Console (no solo alerta) antes de escribir una sola línea de código de este paso. Después falta decidir dónde vive la API key y cómo separar la UI de predicciones de texto del mapa Leaflet por el tema de ToS.
+
+**Pendiente:** usuario crea la cuenta/proyecto de Google Cloud con facturación + cuotas duras — sin eso, el paso 2 no arranca.
