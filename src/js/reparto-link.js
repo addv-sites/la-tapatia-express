@@ -57,6 +57,15 @@
     document.getElementById('order-customer').textContent = order.customer_name;
     document.getElementById('order-total').textContent = window.LTA_CATALOG.formatPrice(order.total);
     document.getElementById('order-pickup').textContent = data.pickup_address || 'Sucursal';
+    const navPickup = document.getElementById('nav-pickup');
+    if (data.pickup_address) {
+      navPickup.href = mapsUrl(data.pickup_address);
+      navPickup.classList.remove('hidden');
+      navPickup.classList.add('inline-flex');
+    } else {
+      navPickup.classList.add('hidden');
+      navPickup.classList.remove('inline-flex');
+    }
     document.getElementById('order-address').textContent = order.delivery_address || 'Recoge en sucursal';
     document.getElementById('order-reference').textContent = order.address_reference
       ? 'Referencias: ' + order.address_reference
